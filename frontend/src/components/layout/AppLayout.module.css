@@ -1,0 +1,19 @@
+/* 布局壳：三栏骨架（顶栏 / 导航+工作区 / 状态栏） */
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0; /* 允许内部区域收缩，滚动交给 workspace */
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-bg-content);
+  overflow-y: auto; /* 模块页内部滚动 */
+}

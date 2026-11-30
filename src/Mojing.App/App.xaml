@@ -1,0 +1,37 @@
+﻿<Application x:Class="Mojing.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:Mojing.App.Converters">
+    <!--
+        应用资源组装（所属 Mojing.App）：
+        1) 合并 Themes/DesignTokens.xaml —— 设计令牌唯一真相源（Docs/UX/02），全窗口/全弹窗生效；
+        2) 登记通用值转换器（视图层基础件，非设计令牌）；
+        3) 不设 StartupUri：主窗口由 App.xaml.cs 的 DI 组装后显示（Architecture/02 §1）。
+    -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/DesignTokens.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 布尔 → 可见性（三态面板切换、徽标显隐等） -->
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <!-- 反向布尔 → 可见性（true → Collapsed，开关为真时隐藏） -->
+            <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis"/>
+            <!-- 反向布尔（非可见性场景：互斥文案切换） -->
+            <converters:InverseBoolConverter x:Key="InverseBool"/>
+            <!-- 非空字符串 → Visible（错误提示、Toast 文案） -->
+            <converters:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVis"/>
+            <!-- 空字符串 → Visible（搜索框水印） -->
+            <converters:StringEmptyToVisibilityConverter x:Key="StringEmptyToVis"/>
+            <!-- 计数为 0 → Visible（列表空态文案） -->
+            <converters:CountZeroToVisibilityConverter x:Key="CountZeroToVis"/>
+            <!-- 非 null → Visible（选中对象才显示详情面板） -->
+            <converters:NullToCollapsedVisibilityConverter x:Key="NullToCollapsed"/>
+            <!-- null → Visible（未选中时显示空态引导） -->
+            <converters:NullToVisibleVisibilityConverter x:Key="NullToVisible"/>
+            <!-- 文本相等 → Visible（按索引/枚举切换页签面板，parameter 为期望值文本） -->
+            <converters:EqualToVisibilityConverter x:Key="EqualToVis"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

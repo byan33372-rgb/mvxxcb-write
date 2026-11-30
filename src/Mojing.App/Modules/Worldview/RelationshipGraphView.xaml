@@ -1,0 +1,259 @@
+<UserControl x:Class="Mojing.App.Modules.Worldview.RelationshipGraphView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv="clr-namespace:Mojing.App.Modules.Worldview">
+    <!-- 关系图页（Agent06 M4；Modules/05）：EntryRelation 只读投影，自绘 Canvas 力导向图，
+         拖拽平移 + 滚轮缩放 + 节点点击浮出词条卡；关系增删改唯一入口在词条详情页（只读红线） -->
+    <UserControl.Resources>
+        <wv:BrushKeyToBrushConverter x:Key="BrushKey"/>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- ============ 工具条：范围（中心/度数/类型） + 关系筛选 + 操作 + 计数 ============ -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource BgPanelBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+            <StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <!-- 工具条统一规格：标签 = 次级文字 + 6px 间距；下拉 = MoComboBoxStyle 令牌样式（视觉统一 pass） -->
+                    <TextBlock Text="中心词条" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="200" ItemsSource="{Binding CenterOptions}" SelectedItem="{Binding CenterEntry}" Margin="0,0,10,0"
+                              Style="{StaticResource MoComboBoxStyle}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}"/>
+                                    <TextBlock Text="{Binding Type, Converter={StaticResource TypeText}}" Margin="6,0,0,0"
+                                               Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="度数" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="70" ItemsSource="{Binding DegreeOptions}" SelectedItem="{Binding SelectedDegree}" Margin="0,0,10,0"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+                    <TextBlock Text="类型" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="100" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Margin="0,0,10,0"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+                    <TextBlock Text="关系" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="100" ItemsSource="{Binding RelTypeOptions}" SelectedItem="{Binding SelectedRelType}" Margin="0,0,10,0"
+                              Style="{StaticResource MoComboBoxStyle}"
+                              ToolTip="取消的关系类型临时隐藏（不重查库），Modules/05 §4.3"/>
+                    <Button Content="重算布局" Style="{StaticResource MoSecondaryButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding RebuildCommand}" ToolTip="重新取数并重跑力导向布局"/>
+                    <Button Content="复位视图" Style="{StaticResource MoSecondaryButtonStyle}" Margin="0,0,10,0"
+                            Click="OnResetViewClick" ToolTip="缩放/平移归位（视图态，不影响布局坐标）"/>
+                    <Button Content="刷新数据" Style="{StaticResource MoSecondaryButtonStyle}"
+                            Command="{Binding RefreshDataCommand}" ToolTip="重查词条与关系数据"/>
+                    <TextBlock Text="{Binding CountText}" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ============ 画布区：图渲染 + 空态/加载/提示覆盖 ============ -->
+        <Grid x:Name="CanvasHost" Background="{StaticResource BgAppBrush}"
+              ClipToBounds="True"
+              MouseLeftButtonDown="OnCanvasMouseDown"
+              MouseMove="OnCanvasMouseMove"
+              MouseLeftButtonUp="OnCanvasMouseUp"
+              MouseLeave="OnCanvasMouseLeave"
+              MouseWheel="OnCanvasMouseWheel">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 警告横幅（>150 节点降质提示，非阻断，Modules/05 §2.2） -->
+            <Border Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10"
+                    Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource WarningBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource RadiusControl}" Padding="10,6" MaxWidth="420"
+                    Visibility="{Binding WarnText, Converter={StaticResource StringNotEmptyToVis}}">
+                <TextBlock Text="{Binding WarnText}" Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 画布：平移/缩放作用于 RootCanvas；边→箭头→标签→节点分层渲染 -->
+            <Canvas x:Name="RootCanvas" Width="{x:Static wv:RelationshipGraphViewModel.CanvasWidth}"
+                    Height="{x:Static wv:RelationshipGraphViewModel.CanvasHeight}"
+                    Background="Transparent">
+                <Canvas.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="GraphScale"/>
+                        <TranslateTransform x:Name="GraphTranslate"/>
+                    </TransformGroup>
+                </Canvas.RenderTransform>
+
+                <!-- 边：Line 连线（几何随节点坐标联动） -->
+                <ItemsControl ItemsSource="{Binding Edges}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas IsHitTestVisible="False"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Line X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}"
+                                  Stroke="{StaticResource DividerHoverBrush}" StrokeThickness="1.6"
+                                  Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- 方向箭头：实心小三角（对称关系无箭头，Modules/05 §2.1；角度随连线方向旋转） -->
+                <ItemsControl ItemsSource="{Binding Edges}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas IsHitTestVisible="False"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding X2}"/>
+                            <Setter Property="Canvas.Top" Value="{Binding Y2}"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Polygon Points="0,0 -10,-5 -10,5" Fill="{StaticResource TextSecondaryStrongBrush}">
+                                <Polygon.RenderTransform>
+                                    <RotateTransform Angle="{Binding Angle}" CenterX="0" CenterY="0"/>
+                                </Polygon.RenderTransform>
+                                <Polygon.Style>
+                                    <Style TargetType="Polygon">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Bidirectional}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsVisible}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Polygon.Style>
+                            </Polygon>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- 边标签：中点半透明底色遮线（>150 节点降质隐藏，Modules/05 §5.1） -->
+                <ItemsControl ItemsSource="{Binding Edges}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas IsHitTestVisible="False"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding MidX}"/>
+                            <Setter Property="Canvas.Top" Value="{Binding MidY}"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <!-- 边标签底色：浮起层画刷（视觉统一 pass：原半透明浅色十六进制底换 BgFloatBrush 令牌画刷） -->
+                            <Border Background="{StaticResource BgFloatBrush}" CornerRadius="{StaticResource RadiusControl}" Padding="5,1"
+                                    Margin="-16,-9,0,0" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding Label}" FontSize="{StaticResource FontSizeCaption}"
+                                           Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- 节点：类型着色圆角卡片 + 中心描边 + 收藏星（点击浮出词条卡） -->
+                <ItemsControl ItemsSource="{Binding Nodes}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                            <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource BgPanelBrush}" CornerRadius="{StaticResource RadiusControl}"
+                                    Padding="10,6" Margin="-45,-18,0,0" MaxWidth="130" Cursor="Hand"
+                                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="1">
+                                <Border.InputBindings>
+                                    <MouseBinding Gesture="LeftClick"
+                                                  Command="{Binding DataContext.SelectNodeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                  CommandParameter="{Binding}"/>
+                                </Border.InputBindings>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCenter}" Value="True">
+                                                <Setter Property="BorderThickness" Value="2"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal" MaxWidth="128">
+                                    <Rectangle Width="4" RadiusX="2" RadiusY="2" Fill="{Binding BrushKey, Converter={StaticResource BrushKey}}"/>
+                                    <StackPanel Margin="6,0,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                       MaxWidth="100" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="★" Foreground="{StaticResource WarningBrush}" FontSize="{StaticResource FontSizeCaption}"
+                                                       Margin="3,0,0,0" VerticalAlignment="Center"
+                                                       Visibility="{Binding Favorite, Converter={StaticResource BoolToVis}}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding TypeText}" FontSize="{StaticResource FontSizeCaption}"
+                                                   Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Canvas>
+
+            <!-- 节点词条卡（点击节点浮出；只读信息 + 跳详情入口，无任何编辑按钮——只读映射红线） -->
+            <Border x:Name="NodeCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                    MaxWidth="240" Style="{StaticResource MoToastBorderStyle}"
+                    Visibility="{Binding SelectedNode, Converter={StaticResource NullToCollapsed}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding SelectedNode.Name}" Style="{StaticResource MoSectionTitleText}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="★" Foreground="{StaticResource WarningBrush}" Margin="4,0,0,0" VerticalAlignment="Center"
+                                   Visibility="{Binding SelectedNode.Favorite, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <TextBlock Text="{Binding SelectedNode.TypeText}" Style="{StaticResource MoSecondaryText}"/>
+                        <TextBlock Text="{Binding SelectedNode.EntryId, StringFormat=　·　#{0}}" Style="{StaticResource MoCaptionText}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding SelectedNode.Summary}" Style="{StaticResource MoSecondaryText}"
+                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="打开详情" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding OpenSelectedCommand}"/>
+                        <Button Content="清除选择" Style="{StaticResource MoTextButtonStyle}" Margin="8,0,0,0" Click="OnClearSelectionClick"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 空态（Modules/05 §6：引导建关系而非造数据） -->
+            <Border Grid.Row="0" Background="{StaticResource BgPanelBrush}" Padding="40"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+                    <TextBlock Text="还没有任何词条关系" Style="{StaticResource MoPageTitleText}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="在词条详情页的「关联词条 · 语义关系」区为角色建立第一条关系，图会实时投影。"
+                               Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 加载/布局计算中覆盖（转圈语义，Modules/05 §6 加载态不用骨架屏）；
+                 覆盖层 = 主背景画刷 60% 半透明层（视觉统一 pass：原半透明浅色十六进制底换 BgAppBrush 令牌画刷 + Opacity 0.6 分层） -->
+            <Grid Grid.Row="0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                <Border Background="{StaticResource BgAppBrush}" Opacity="0.6"/>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="正在计算布局…" Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

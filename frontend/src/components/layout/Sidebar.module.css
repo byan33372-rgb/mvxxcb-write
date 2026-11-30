@@ -1,0 +1,76 @@
+/* 左侧导航：墨绿底 + 图标/文字双区；折叠模式只留图标
+ * 文字/分隔线一律走 --color-nav-* 令牌（墨绿底恒不随主题翻转，深浅主题同源） */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 208px;
+  padding: var(--space-sm) var(--space-xs);
+  background: var(--color-nav);
+  color: var(--color-nav-ink);
+  flex-shrink: 0;
+  transition: width var(--duration-base) var(--ease-out);
+  overflow: hidden;
+}
+
+/* 折叠态：只显示图标 */
+.collapsed {
+  width: 56px;
+}
+
+.primary,
+.bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 底部区顶部细分隔线 */
+.bottom {
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-nav-divider);
+}
+
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 10px var(--space-sm);
+  border-radius: var(--radius-md);
+  color: var(--color-nav-ink);
+  white-space: nowrap;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.navItem:hover {
+  background: var(--color-nav-hover);
+  color: var(--color-nav-ink-strong);
+}
+
+/* 选中态：参考图中较亮的绿色块 + 左缘亮条指示（v0.6.3） */
+.active {
+  background: var(--color-accent);
+  color: var(--color-nav-ink-bright);
+}
+
+.active::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-xs));
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-nav-ink-bright);
+  opacity: 0.9;
+}
+
+/* 折叠态图标居中 */
+.collapsed .navItem {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}

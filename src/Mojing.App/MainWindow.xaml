@@ -1,0 +1,338 @@
+﻿<Window x:Class="Mojing.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Mojing.App.ViewModels"
+        xmlns:conv="clr-namespace:Mojing.App.Converters"
+        xmlns:views="clr-namespace:Mojing.App.Views"
+        xmlns:workbench="clr-namespace:Mojing.App.Modules.Workbench"
+        xmlns:desk="clr-namespace:Mojing.App.Modules.WritingDesk"
+        xmlns:materials="clr-namespace:Mojing.App.Modules.Materials"
+        xmlns:worldview="clr-namespace:Mojing.App.Modules.Worldview"
+        xmlns:timeline="clr-namespace:Mojing.App.Modules.Timeline"
+        xmlns:plotboard="clr-namespace:Mojing.App.Modules.PlotBoard"
+        xmlns:statistics="clr-namespace:Mojing.App.Modules.Statistics"
+        xmlns:search="clr-namespace:Mojing.App.Modules.Search"
+        xmlns:settings="clr-namespace:Mojing.App.Modules.Settings"
+        Title="茶间"
+        Icon="/Assets/app.ico"
+        Width="1280" Height="800"
+        MinWidth="1024" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgAppBrush}"
+        FontFamily="{StaticResource FontUi}"
+        FontSize="{StaticResource FontSizeBase}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <!--
+        字体渲染排查专项（P0）渲染四件套（AD-072；属性沿视觉树继承到全部子级，保持不回退）：
+        1) TextFormattingMode="Display" —— 按物理像素对齐字形，规避 Ideal 模式在本机 124%（DPI=119）
+           非整数缩放下亚像素插值导致的模糊主因；
+        2) TextRenderingMode="ClearType" —— 显式指定，防默认 Auto 按字体能力降级为灰阶；
+        3) UseLayoutRounding="True" —— 布局取整，把 124% 缩放产生的 0.5~0.8px 小数坐标吸附到物理像素；
+        4) SnapsToDevicePixels="True" —— 设备像素对齐，消除 1px 边线与文字基线的重采样发虚。
+
+        v2 视觉基座（AD-071）：壳层布局 = 顶栏 + 左导航（可折叠图标条）+ 中央工作区（页面淡入）+
+        右辅助面板（断点自动折叠）+ 状态栏（项目/保存/章节/字数/光标/写作目标进度）；
+        窗口响应：宽 ≥1280 三栏全显，<1280 右面板折叠，<1100 左导航折叠（MainWindow.xaml.cs 调 VM 断点规则）。
+    -->
+
+    <Window.Resources>
+        <!-- 首字锚点转换器（AD-074 导航文字图标）：必须先于 NavItemTemplate 声明（StaticResource 不支持前向引用） -->
+        <conv:FirstCharConverter x:Key="FirstCharConv"/>
+        <!-- 页面装配：VM 类型 → 视图 的隐式模板（ContentControl 按 CurrentPage 实际类型自动选择视图） -->
+        <DataTemplate DataType="{x:Type vm:WorkbenchViewModel}">
+            <workbench:WorkbenchView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PlaceholderViewModel}">
+            <views:ModulePlaceholderView/>
+        </DataTemplate>
+        <!-- 写作台：一级导航 #2 真实页（Modules/01 全量） -->
+        <DataTemplate DataType="{x:Type desk:WritingDeskViewModel}">
+            <desk:WritingDeskView/>
+        </DataTemplate>
+        <!-- 版本历史：写作台子页（从写作台工具条进入，Modules/09） -->
+        <DataTemplate DataType="{x:Type desk:VersionHistoryViewModel}">
+            <desk:VersionHistoryView/>
+        </DataTemplate>
+        <!-- 素材中心：一级导航 #4 真实页（Modules/03 全量） -->
+        <DataTemplate DataType="{x:Type materials:MaterialsViewModel}">
+            <materials:MaterialsView/>
+        </DataTemplate>
+        <!-- 设定库：一级导航 #5 真实页（Modules/04 全量，Agent06 M4） -->
+        <DataTemplate DataType="{x:Type worldview:WorldviewViewModel}">
+            <worldview:WorldviewView/>
+        </DataTemplate>
+        <!-- 词条详情：设定库列表页右侧详情面板（Modules/04 §5 八区） -->
+        <DataTemplate DataType="{x:Type worldview:EntryDetailViewModel}">
+            <worldview:EntryDetailView/>
+        </DataTemplate>
+        <!-- 时间线：一级导航 #6 真实页（Modules/06 全量） -->
+        <DataTemplate DataType="{x:Type timeline:TimelineViewModel}">
+            <timeline:TimelineView/>
+        </DataTemplate>
+        <!-- 剧情规划：一级导航 #7 真实页（Modules/07 全量） -->
+        <DataTemplate DataType="{x:Type plotboard:PlotBoardViewModel}">
+            <plotboard:PlotBoardView/>
+        </DataTemplate>
+        <!-- 统计与进度：一级导航 #8 真实页（Modules/08 全量） -->
+        <DataTemplate DataType="{x:Type statistics:StatisticsViewModel}">
+            <statistics:StatisticsView/>
+        </DataTemplate>
+        <!-- 软件设置：顶栏独立承载区真实页（UX/03 §17） -->
+        <DataTemplate DataType="{x:Type settings:SettingsViewModel}">
+            <settings:SettingsView/>
+        </DataTemplate>
+        <!-- 项目数据管理：顶栏独立承载区真实页（UX/03 §16） -->
+        <DataTemplate DataType="{x:Type settings:DataManagementViewModel}">
+            <settings:DataManagementView/>
+        </DataTemplate>
+        <!-- 全局搜索：M11 真实页（Ctrl+Shift+F/顶栏入口；壳级单例，跳转不销毁，Modules/11 §4） -->
+        <DataTemplate DataType="{x:Type search:GlobalSearchViewModel}">
+            <search:GlobalSearchView/>
+        </DataTemplate>
+
+        <!-- 一级导航项模板（v3 黑白撞色版）：首字锚点（雅黑首字）+ 文字；PUA 图标字体在本机渲染为缺字方框，弃用 -->
+        <DataTemplate x:Key="NavItemTemplate">
+            <StackPanel x:Name="NavRow" Orientation="Horizontal">
+                <TextBlock x:Name="NavIcon" Text="{Binding Title, Converter={StaticResource FirstCharConv}}"
+                           FontSize="14" FontWeight="SemiBold"
+                           Foreground="{StaticResource ChromeTextBrush}"
+                           Width="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock x:Name="NavTitle" Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsNavExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                    <Setter TargetName="NavTitle" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="NavRow" Property="HorizontalAlignment" Value="Center"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 壳层样式（AD-077 暖纸对齐）：顶栏/面包屑/状态栏为暖纸底 → 深墨文字；
+             左导航仍为墨绿底 → 浅纸文字（直接引用 ChromeTextBrush）。 -->
+        <Style x:Key="ChromeCaptionText" TargetType="TextBlock" BasedOn="{StaticResource MoCaptionText}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        </Style>
+        <Style x:Key="ChromeTextButton" TargetType="Button" BasedOn="{StaticResource MoTextButtonStyle}">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Tag" Value="{StaticResource ColorHoverOverlay}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <!-- 快捷键：Ctrl+1~8 切换一级导航（UX/01 §2.1）；Ctrl+S 当前章保存+快照；Ctrl+Shift+F 全局搜索（AD-045 终审，UX/05 全局组） -->
+    <Window.InputBindings>
+        <KeyBinding Modifiers="Control+Shift" Key="F" Command="{Binding OpenGlobalSearchCommand}"/>
+        <KeyBinding Modifiers="Control" Key="D1" Command="{Binding NavigateByIndexCommand}" CommandParameter="0"/>
+        <KeyBinding Modifiers="Control" Key="D2" Command="{Binding NavigateByIndexCommand}" CommandParameter="1"/>
+        <KeyBinding Modifiers="Control" Key="D3" Command="{Binding NavigateByIndexCommand}" CommandParameter="2"/>
+        <KeyBinding Modifiers="Control" Key="D4" Command="{Binding NavigateByIndexCommand}" CommandParameter="3"/>
+        <KeyBinding Modifiers="Control" Key="D5" Command="{Binding NavigateByIndexCommand}" CommandParameter="4"/>
+        <KeyBinding Modifiers="Control" Key="D6" Command="{Binding NavigateByIndexCommand}" CommandParameter="5"/>
+        <KeyBinding Modifiers="Control" Key="D7" Command="{Binding NavigateByIndexCommand}" CommandParameter="6"/>
+        <KeyBinding Modifiers="Control" Key="D8" Command="{Binding NavigateByIndexCommand}" CommandParameter="7"/>
+        <KeyBinding Modifiers="Control" Key="S" Command="{Binding SaveShortcutCommand}"/>
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/> <!-- 顶栏 = HeightTopBar 令牌值（GridLength 与 sys:Double 令牌不直合，字面值登记） -->
+            <RowDefinition Height="*"/>  <!-- 主体 -->
+            <RowDefinition Height="26"/> <!-- 状态栏 = HeightStatusBar 令牌值 -->
+        </Grid.RowDefinitions>
+
+        <!-- ============ 顶栏（黑铬层底，1px 下边线与内容区分界）：左项目名 | 中全局搜索 | 右[数据管理|软件设置] ============ -->
+        <Border Grid.Row="0" Background="{StaticResource BgAppBrush}"
+                TextElement.Foreground="{StaticResource TextPrimaryBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="12,0" LastChildFill="True">
+                <!-- 右端：数据管理 / 软件设置（独立承载区；MDL2 图标 + 文字，均引用令牌文字按钮样式） -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding OpenDataManagementCommand}"
+                            Style="{StaticResource ChromeTextButton}"
+                            ToolTip="备份、恢复与完整性检查（以当前打开项目为对象）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="数据管理" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding OpenSoftwareSettingsCommand}" Margin="4,0,0,0"
+                            Style="{StaticResource ChromeTextButton}" ToolTip="外观、编辑器与快捷键设置">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="软件设置" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <!-- 当前项目入口（顶栏左端常驻；点击返回工作台，项目菜单待后续阶段） -->
+                <Button DockPanel.Dock="Left" Content="{Binding CurrentProjectDisplay}"
+                        Style="{StaticResource ChromeTextButton}" FontWeight="SemiBold"
+                        Command="{Binding NavigateHomeCommand}" VerticalAlignment="Center"
+                        ToolTip="点击返回工作台；项目菜单将在后续阶段提供"/>
+                <!-- 全局搜索入口（AD-039 P0 真实页：点击/Ctrl+Shift+F 进入聚合搜索，12 域检索，Modules/11） -->
+                <Button Command="{Binding OpenGlobalSearchCommand}"
+                        Style="{StaticResource MoSecondaryButtonStyle}"
+                        Width="380" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        ToolTip="聚合检索正文/章节/批注/素材/词条/剧情卡/伏笔 12 类内容域，点击结果跳转真实位置">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                        <TextBlock Text="全局搜索（Ctrl+Shift+F）" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ 主体：一级导航 | 中央工作区 | 右辅助面板 ============ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding NavColumnWidth}"/>  <!-- 左导航：200px 文字档 / 64px 图标条（断点与开关共管） -->
+                <ColumnDefinition Width="*"/>                         <!-- 中央工作区（弹性，内容背景底） -->
+                <ColumnDefinition Width="Auto"/>                      <!-- 右面板折叠开关条 -->
+                <ColumnDefinition Width="{Binding RightPanelWidth}"/> <!-- 右辅助面板：280px/0 折叠 -->
+            </Grid.ColumnDefinitions>
+
+            <!-- 一级导航（AD-033 8 项）：辅助面板底；顶部折叠开关；行规格 = 选中主操作色 10% 底 + 左缘 3px 主操作条 -->
+            <Border Grid.Column="0" Background="{StaticResource BgNavBrush}"
+                    TextElement.Foreground="{StaticResource ChromeTextBrush}"
+                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <!-- 折叠开关（MDL2 GlobalNavButton 汉堡钮；收起为图标条时仍居中可点） -->
+                    <Border DockPanel.Dock="Top" Height="36" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+                        <Button Command="{Binding ToggleNavCollapseCommand}"
+                                Style="{StaticResource ChromeTextButton}" Width="40" Height="28"
+                                HorizontalAlignment="{Binding NavToggleAlignment}"
+                                ToolTip="展开/收起左侧导航（窗口窄于 1100 时自动收起）">
+                        </Button>
+                    </Border>
+                    <ListBox ItemsSource="{Binding NavItems}"
+                             SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
+                             ItemContainerStyle="{StaticResource MoNavListBoxItemStyle}"
+                             ItemTemplate="{StaticResource NavItemTemplate}"
+                             Background="Transparent" BorderThickness="0" Padding="0,8"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="False"/>
+                </DockPanel>
+            </Border>
+
+            <!-- 中央工作区：面包屑条（32px）+ 页面主体（内容背景；页面切换 160ms 淡入由 code-behind 驱动） -->
+            <Border Grid.Column="1" Background="{StaticResource BgContentBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="32"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 面包屑：项目名（可点击回工作台）/ 一级功能；末级纯文本（UX/01 §6） -->
+                    <Border Grid.Row="0" Background="{StaticResource BgAppBrush}"
+                            TextElement.Foreground="{StaticResource TextPrimaryBrush}"
+                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+                        <ItemsControl ItemsSource="{Binding Breadcrumbs}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="16,0"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- 可点击级：链接样式按钮（点击=重新进入该层级） -->
+                                        <Button Content="{Binding Title}" Style="{StaticResource MoTextButtonStyle}"
+                                                Padding="2,0" Command="{Binding ClickCommand}"
+                                                Visibility="{Binding IsLink, Converter={StaticResource BoolToVis}}"/>
+                                        <!-- 末级：纯文本不可点击 -->
+                                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource ChromeTextBrush}" Padding="2,0"
+                                                   Visibility="{Binding IsPlainText, Converter={StaticResource BoolToVis}}"/>
+                                        <!-- 分隔符 "/" 用次级文字色，仅非末级显示 -->
+                                        <TextBlock Text="/" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,0"
+                                                   Visibility="{Binding ShowSeparator, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+
+                    <!-- 页面主体：VM→视图隐式模板装配；换页时 code-behind 对 PageHost 做 160ms 淡入（只动 Opacity 不阻塞输入） -->
+                    <ContentControl Grid.Row="1" x:Name="PageHost" Content="{Binding CurrentPage}"/>
+                </Grid>
+            </Border>
+
+            <!-- 右面板折叠开关条：常驻窄条，箭头随展开态翻转（MDL2 Chevron） -->
+            <Border Grid.Column="2" Width="14" Background="{StaticResource BgPanelBrush}"
+                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+                <Button Command="{Binding ToggleRightPanelCommand}" Content="{Binding RightPanelGlyph}"
+                        FontSize="10" Padding="0" Height="36" MinWidth="12" ToolTip="展开/折叠辅助面板"/>
+            </Border>
+
+            <!-- 右侧辅助面板：内容随页面变化，默认折叠（<1280 断点自动折叠；记忆 ui.right_panel_expanded） -->
+            <Border Grid.Column="3" Background="{StaticResource BgPanelBrush}"
+                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}"
+                            BorderThickness="0,0,0,1" Padding="12,8">
+                        <TextBlock Text="辅助面板" Style="{StaticResource MoSectionTitleText}"/>
+                    </Border>
+                    <TextBlock Text="{Binding RightPanelText}" Style="{StaticResource MoSecondaryText}"
+                               Margin="12" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============ 状态栏（26px，主背景底；v2 六段：项目·保存·章节·字数·光标·写作目标进度 + 版本号） ============ -->
+        <Border Grid.Row="2" Background="{StaticResource BgAppBrush}"
+                TextElement.Foreground="{StaticResource TextPrimaryBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0">
+            <DockPanel Margin="12,0" LastChildFill="False">
+                <!-- 版本号（等宽字体，UX/02 §6 等宽使用范围） -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}"
+                           Style="{StaticResource ChromeCaptionText}" FontFamily="{StaticResource FontMono}"
+                           VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CurrentProjectName, StringFormat=当前项目：《{0}》}"
+                               Style="{StaticResource ChromeCaptionText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="　·　" Style="{StaticResource ChromeCaptionText}"/>
+                    <!-- 保存状态：写作台保存状态机回填（AD-008） -->
+                    <TextBlock Text="{Binding SaveStatusText, StringFormat=保存：{0}}"
+                               Style="{StaticResource ChromeCaptionText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="　·　" Style="{StaticResource ChromeCaptionText}"/>
+                    <!-- 当前章节：写作台 CurrentChapterTitle 经壳层 VM 转发 -->
+                    <TextBlock Text="{Binding CurrentChapterText, StringFormat=章节：{0}}"
+                               Style="{StaticResource ChromeCaptionText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="　·　" Style="{StaticResource ChromeCaptionText}"/>
+                    <!-- 字数：写作台本章字数回填 -->
+                    <TextBlock Text="{Binding WordCountText, StringFormat=字数：{0}}"
+                               Style="{StaticResource ChromeCaptionText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="　·　" Style="{StaticResource ChromeCaptionText}"/>
+                    <!-- 光标行列：写作台 CursorInfoText（"第 X 行 · 第 Y 列"）转发 -->
+                    <TextBlock Text="{Binding CursorInfoText, StringFormat=光标 {0}}"
+                               Style="{StaticResource ChromeCaptionText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="　·　" Style="{StaticResource ChromeCaptionText}"/>
+                    <!-- 写作目标进度（v2 新增）：当日净字数 ÷ 每日目标百分比；细进度条引用令牌样式，
+                         未设每日目标回退全书进度，未打开项目显示"未设置" -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                ToolTip="写作目标进度：当日净字数 / 每日目标（每日目标未设置时显示全书完成进度）">
+                        <TextBlock Text="写作目标" Style="{StaticResource MoCaptionText}" VerticalAlignment="Center"/>
+                        <ProgressBar Style="{StaticResource MoSlimProgressBarStyle}" Width="72" Margin="6,0"
+                                     Minimum="0" Maximum="100" Value="{Binding GoalProgressPercent, Mode=OneWay}"/>
+                        <TextBlock Text="{Binding GoalProgressText}" Style="{StaticResource MoCaptionText}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Toast（右下角浮起层 L3：浮起层底 + 左条级别色 + 1 级阴影，UX/02 §13.1；3s 自动消退） -->
+        <Border Grid.Row="0" Grid.RowSpan="3" Style="{StaticResource MoToastBorderStyle}"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,36" MaxWidth="420"
+                Visibility="{Binding ToastVisible, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+                <!-- 左条 = 级别色（accent/warning/error），随 ToastBrush 变化 -->
+                <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5" Fill="{Binding ToastBrush}"/>
+                <TextBlock Text="{Binding ToastText}" Margin="10,0,2,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

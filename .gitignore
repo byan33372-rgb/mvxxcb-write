@@ -1,0 +1,35 @@
+# ===== 构建输出 =====
+bin/
+obj/
+
+# ===== 发布中间产物（正式发布包与交付归档同仓分层存放：根目录 Releases/ 与 Deliverables/，不进 Git）=====
+# 注意必须加前导斜杠锚定仓库根：否则会误伤 Docs/Releases/（发布说明文档需要入库）。
+artifacts/
+/Releases/
+/Deliverables/
+
+# ===== IDE / 编辑器 =====
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ===== 测试结果 =====
+TestResults/
+*.trx
+coverage.info
+coverage.opencover.xml
+
+# ===== 单文件发布符号（.pdb 不随发布包，仅构建机归档）=====
+*.pdb
+
+# ===== 系统杂项 =====
+Thumbs.db
+Desktop.ini
+
+# ===== v0.6.0 前端构建产物（WebView2 运行时由宿主探测，缺失走占位兜底）=====
+frontend/dist/
+frontend/node_modules/

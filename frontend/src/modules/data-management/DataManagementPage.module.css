@@ -1,0 +1,236 @@
+/* 数据管理页样式：备份列表 + 操作区 + 完整性报告 + 空态 */
+
+.page {
+  padding: var(--space-xl) var(--space-lg);
+  overflow-y: auto;
+  height: 100%;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* 操作区 */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-nav);
+  color: var(--color-on-solid);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background: var(--color-nav-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.ghostBtn:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.ghostBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 操作反馈条（备份结果 / 恢复结果） */
+.notice {
+  margin-top: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.noticeOk {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.noticeErr {
+  color: var(--color-error);
+  background: var(--color-error-soft);
+}
+
+/* 完整性报告 */
+.report {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+}
+
+.reportTitle {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+.reportMeta {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  margin-top: 4px;
+}
+
+.reportIssue {
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+  margin-top: 4px;
+}
+
+/* ===== 备份列表 ===== */
+.listPanel {
+  margin-top: var(--space-lg);
+}
+
+.listTitle {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+
+.tableCard {
+  margin-top: var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-panel);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-divider);
+  overflow-wrap: anywhere;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+/* 行悬停：浅强调底，与其他页列表行反馈一致 */
+.table tbody tr:hover td {
+  background: var(--color-accent-tint);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rowActions {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+/* 文件缺失徽标 */
+.missingBadge {
+  color: var(--color-error);
+}
+
+/* ===== 空态 ===== */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-ink-secondary);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* ===== 弹窗（恢复确认） ===== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay-scrim);
+}
+
+.modal {
+  width: min(460px, calc(100vw - 64px));
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-lg);
+}
+
+.modalTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.modalText {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-top: var(--space-lg);
+}
+
+.errorText {
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+}

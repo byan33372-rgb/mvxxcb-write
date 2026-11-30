@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="MojingNovelStudio.app"/>
+
+  <!--
+    字体渲染排查专项（P0，检查项：DPI 感知声明）：
+    修复前本工程完全没有 app.manifest（已审计 Mojing.App.csproj 与 src 根目录确认），
+    进程 DPI 感知只能依赖 WPF 运行时默认行为（System Aware），存在两类文字发虚风险：
+      1) 本机为 124%（AppliedDPI=119）非整数系统缩放，System Aware + WPF 布局取整组合下
+         字形与 1px 边线易落在小数物理像素上产生重采样模糊；
+      2) 多显示器不同 DPI 场景，跨屏拖动窗口时按虚拟化位图整体拉伸，文字瞬时发虚。
+    显式声明 PerMonitorV2（每个显示器独立 DPI 感知）后，WPF 按目标屏 DPI 原生缩放与取整，
+    与主窗口/编辑器的 Display 排版模式配合，保证任何缩放档位下字形清晰。
+    注：dpiAware(true) 为旧系统（Win8.1 前）兼容回退，被下一行 PerMonitorV2 覆盖；两者并存是微软官方推荐写法。
+  -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+
+  <!-- 兼容性声明：仅声明 Win10/Win11 支持，指导 Windows 兼容性行为，不影响渲染 -->
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 / 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+</assembly>

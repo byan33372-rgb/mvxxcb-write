@@ -1,0 +1,45 @@
+﻿<Window x:Class="Mojing.App.Modules.Workbench.NewProjectDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="新建项目" Width="640" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource BgAppBrush}"
+        FontFamily="{StaticResource FontUi}" FontSize="{StaticResource FontSizeBase}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <!-- 字体渲染排查专项（检查项2/4）：弹窗与主窗口渲染规格统一——原缺失时本弹窗走默认 Ideal 排版/自动渲染，
+         在本机 124%（DPI=119）非整数缩放下与主窗口观感不一致，属"窗口间字体渲染配置冲突"；四属性含义见 MainWindow.xaml 顶部注释 -->
+    <!--
+        新建项目表单弹窗（UX/02 §14：表单弹窗 640px，右对齐"取消 + 确定"）。
+        创建业务在 NewProjectDialogViewModel（CreateAsync）；本窗口只做视图编排：
+        订阅 VM.Success 关窗、取消按钮 Click 关窗。
+    -->
+    <Border Style="{StaticResource MoDialogBorderStyle}" Margin="24">
+        <StackPanel>
+            <!-- 表单标题 + 说明 -->
+            <TextBlock Text="新建项目" Style="{StaticResource MoPageTitleText}"/>
+            <TextBlock Text="项目名将用作目录与库文件名；非法字符、保留名与超长名称会自动清理。"
+                       Style="{StaticResource MoSecondaryText}" Margin="0,4,0,16" TextWrapping="Wrap"/>
+
+            <!-- 名称输入（bg-float 输入框，焦点 border-focus 环） -->
+            <TextBlock Text="项目名称" Style="{StaticResource MoSectionTitleText}" Margin="0,0,0,6"/>
+            <TextBox Style="{StaticResource MoInputTextBoxStyle}"
+                     Text="{Binding ProjectName, UpdateSourceTrigger=PropertyChanged}" MaxLength="100"/>
+
+            <!-- 错误提示（UserMessage 直出；非空才显示） -->
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource MoSecondaryText}"
+                       Foreground="{StaticResource ErrorBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                       Visibility="{Binding ErrorMessage, Converter={StaticResource StringNotEmptyToVis}}"/>
+
+            <!-- 按钮排布：右对齐 取消 + 创建（IsDefault 回车提交） -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="取消" Style="{StaticResource MoSecondaryButtonStyle}"
+                        IsCancel="True" Click="OnCancelClick"/>
+                <Button Content="创建项目" Style="{StaticResource MoPrimaryButtonStyle}"
+                        Command="{Binding CreateCommand}" IsDefault="True" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

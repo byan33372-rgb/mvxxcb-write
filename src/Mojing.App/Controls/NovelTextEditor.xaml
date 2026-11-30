@@ -1,0 +1,37 @@
+<UserControl x:Class="Mojing.App.Controls.NovelTextEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="http://icsharpcode.net/sharpdevelop/avalonedit"
+             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextRenderingMode="ClearType"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             Focusable="False">
+    <!--
+        字体渲染排查专项（P0）渲染四件套说明（检查项2/3/4）：
+        1) TextFormattingMode="Display" + TextRenderingMode="ClearType" —— 正文区按物理像素排版与
+           亚像素渲染（沿视觉树继承进 AvalonEdit 的 TextArea/TextView/FormattedText），与主窗口一致，
+           避免编辑器独立成 Ideal/灰阶孤岛；
+        2) UseLayoutRounding="True" + SnapsToDevicePixels="True" —— 编辑器行盒（LineHeight=字体度量×DPI）
+           在本机 124%（DPI=119）非整数缩放下产生小数坐标，吸附到物理像素消除行基线抖动与半像素插值发虚。
+    -->
+    <!--
+        正文编辑器封装控件（所属 Mojing.App/Controls，M2 写作台中央编辑器）：
+        AvalonEdit TextEditor 的视图封装——纸面 = 令牌 BgPaperBrush（AD-071 v2 #F5F0E6）+ 衬线字体 + Display 排版。
+        版心：页宽默认 780px（写作台批次"最大阅读宽 780"规格）经外层容器 HorizontalAlignment=Center 居中，
+        上下留白 48px（写作台批次"上下留白 ≥48px"规格），左右留白 36px；滚动仅存在于纸面内部（ScrollViewer 由
+        AvalonEdit 自持，不与整窗滚动联动）。
+        对外绑定面全部以依赖属性暴露（BodyText/CaretOffset/Selection* 等），业务逻辑一律不进本控件与 code-behind。
+    -->
+    <ae:TextEditor x:Name="Editor"
+                   WordWrap="True"
+                   ShowLineNumbers="False"
+                   Background="{StaticResource BgPaperBrush}"
+                   Foreground="{StaticResource TextPrimaryBrush}"
+                   FontFamily="{StaticResource FontSerif}"
+                   FontSize="{Binding EditorFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   HorizontalScrollBarVisibility="Disabled"
+                   VerticalScrollBarVisibility="Auto"
+                   Padding="36,48,36,48"/> <!-- 上/下留白 48px（写作台批次规格 ≥48），左右 36px -->
+</UserControl>

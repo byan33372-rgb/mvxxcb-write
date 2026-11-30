@@ -1,0 +1,53 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mojing.Core\Mojing.Core.csproj" />
+    <ProjectReference Include="..\Mojing.Data\Mojing.Data.csproj" />
+    <ProjectReference Include="..\Mojing.Parsing\Mojing.Parsing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 软件图标（用户提供的 67 标识；scripts/Tools/Make-Icon.ps1 由源图生成 7 尺寸 ICO）：
+         ApplicationIcon 决定 EXE/任务栏/资源管理器图标；Resource 让窗口 Icon="Assets/app.ico" 可用。 -->
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ChaJian</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- 字体渲染排查专项（检查项：DPI 感知声明）：注册 app.manifest，向操作系统显式声明
+         PerMonitorV2 DPI 感知（修复前工程无任何 manifest，DPI 行为依赖运行时默认，见 app.manifest 内注释） -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 前端产物目录（React/Vite 构建输出；批次 4 发布链路集成）。仓库内相对本 csproj：../../frontend/dist -->
+    <FrontendDistDir>$(MSBuildProjectDirectory)\..\..\frontend\dist</FrontendDistDir>
+  </PropertyGroup>
+
+  <!-- 批次 4 发布链路集成：dotnet publish 后把 React 构建产物拷到发布目录 webview2/app/。
+       BridgeHost.ResolveFrontendDist 优先探测该目录（发布版单文件 EXE 不在仓库内，向上找 frontend/dist 必然落空）。
+       dist 缺失时直接报错 fail-fast：禁止产出“界面回落占位页”的发布包。
+       注意：本目标只做文件拷贝（Build/Deploy），不运行 npm；npm 构建由 scripts/Publish/build.ps1 前置执行。 -->
+  <Target Name="CopyFrontendDistToPublish" AfterTargets="Publish">
+    <Error Condition="!Exists('$(FrontendDistDir)\index.html')"
+           Text="前端构建产物缺失：$(FrontendDistDir)\index.html。请先执行 cd frontend &amp;&amp; npm ci &amp;&amp; npm run build（或直接运行 scripts/Publish/build.ps1）。" />
+    <ItemGroup>
+      <FrontendDistFiles Include="$(FrontendDistDir)\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FrontendDistFiles)"
+          DestinationFiles="@(FrontendDistFiles->'$(PublishDir)webview2\app\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="已拷贝前端产物 → $(PublishDir)webview2\app\（@(FrontendDistFiles->Count()) 个文件）" />
+  </Target>
+
+</Project>

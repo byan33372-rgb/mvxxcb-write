@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mojing.App/Mojing.App.csproj" />
+    <Project Path="src/Mojing.Core/Mojing.Core.csproj" />
+    <Project Path="src/Mojing.Data/Mojing.Data.csproj" />
+    <Project Path="src/Mojing.Parsing/Mojing.Parsing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mojing.Tests/Mojing.Tests.csproj" />
+  </Folder>
+</Solution>

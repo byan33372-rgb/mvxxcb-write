@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 被测对象：Mojing.Data（数据底座）与 Mojing.Parsing（解析层）；两者均传递引用 Mojing.Core 契约 -->
+    <ProjectReference Include="..\..\src\Mojing.Data\Mojing.Data.csproj" />
+    <ProjectReference Include="..\..\src\Mojing.Parsing\Mojing.Parsing.csproj" />
+    <ProjectReference Include="..\..\src\Mojing.Core\Mojing.Core.csproj" />
+  </ItemGroup>
+
+</Project>

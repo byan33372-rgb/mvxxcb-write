@@ -1,0 +1,183 @@
+/* 全局搜索页样式：搜索框 + 域筛选 + 分组结果 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-xl) var(--space-lg);
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable; /* v0.7.18：滚动条出现/消失不再挤压内容 */
+  }
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 搜索行 ===== */
+.searchRow {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: var(--space-lg);
+}
+
+.searchInput {
+  flex: 1;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-content);
+  font-size: var(--font-size-base);
+}
+
+.searchInput:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+.searchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-nav);
+  color: var(--color-on-solid);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.searchBtn:hover:not(:disabled) {
+  background: var(--color-nav-hover);
+}
+
+.searchBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ===== 域筛选胶囊 ===== */
+.domainRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.domainChip {
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.domainChipOn {
+  border-color: var(--color-accent);
+  color: var(--color-ink);
+  background: var(--color-accent-soft);
+}
+
+/* ===== 结果区 ===== */
+.resultSummary {
+  margin-top: var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+.partialNote {
+  color: var(--color-warning);
+}
+
+.group {
+  margin-top: var(--space-md);
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.hitCount {
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--color-ink-secondary);
+}
+
+/* 结果行：可点击跳转 */
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.hit:hover {
+  background: var(--color-bg-panel);
+}
+
+.hitTitle {
+  font-size: var(--font-size-base);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* 命中上下文：命中词高亮 */
+.hitContext {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  line-height: 1.6;
+}
+
+.hitMark {
+  color: var(--color-ink);
+  font-weight: 600;
+  background: var(--color-accent-highlight);
+  border-radius: 2px;
+}
+
+/* 可跳转提示 */
+.hitJumpable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+  color: var(--color-accent);
+}
+
+/* ===== 空态 ===== */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xl);
+  padding: var(--space-xl);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-ink-secondary);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+}

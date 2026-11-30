@@ -1,0 +1,605 @@
+<UserControl x:Class="Mojing.App.Modules.Materials.MaterialsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mat="clr-namespace:Mojing.App.Modules.Materials"
+             xmlns:beh="clr-namespace:Mojing.App.Behaviors"
+             Focusable="True">
+    <!--
+        素材中心视图（所属 Mojing.App/Modules/Materials，Modules/03 §2 三区布局）：
+        区① 标签导航（左 200px）｜区② 素材列表 + 导入队列（中，自适应）｜区③ 素材详情（右 ≥50%，页签组）。
+        页面八态（AD-044）：未打开项目引导 / 空态引导 / 筛选无结果清筛选入口在列表区呈现；
+        导入队列行内进度条 + 六态文案 + 行内取消（Modules/03 §3.1）。
+        业务全部在 MaterialsViewModel；本文件只做布局、绑定与样式；Unloaded 时退订 QueueChanged（A08 防泄漏观察点）。
+    -->
+    <UserControl.Resources>
+        <!-- 素材行右键菜单（视觉统一 pass：行模板与卡片模板共用一份；PlacementTarget.Tag = 页面 VM） -->
+        <ContextMenu x:Key="MaterialRowContextMenu">
+            <MenuItem Header="收藏 / 取消收藏"
+                      Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}"/>
+            <MenuItem Header="重命名…"
+                      Command="{Binding PlacementTarget.Tag.RenameMaterialCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}"/>
+            <Separator/>
+            <MenuItem Header="删除…"
+                      Command="{Binding PlacementTarget.Tag.DeleteMaterialCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}"/>
+        </ContextMenu>
+
+        <!-- 列表行模板（行式视图）：星标 + 标题 + 来源徽标 / 字数 + 导入时间（原行式布局不变） -->
+        <DataTemplate x:Key="MaterialRowTemplate">
+            <Grid Margin="2,3" ToolTip="{Binding Title}"
+                  Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                  ContextMenu="{StaticResource MaterialRowContextMenu}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <!-- 行0：星标 + 标题 + 来源徽标 -->
+                <StackPanel Orientation="Horizontal">
+                    <!-- 收藏星标（实心/空心；点击切换收藏） -->
+                    <Button Content="{Binding FavoriteGlyph}" Style="{StaticResource MoTextButtonStyle}" Padding="2,0"
+                            Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}" ToolTip="切换收藏"/>
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <Border CornerRadius="{StaticResource RadiusControl}" Padding="4,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                            Background="{StaticResource SelectedBgBrush}">
+                        <TextBlock Text="{Binding SourceTypeText}" FontSize="{StaticResource FontSizeCaption}"
+                                   Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                    </Border>
+                </StackPanel>
+                <!-- 行1：字数 + 导入时间（次级 11px） -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="22,1,0,0">
+                    <TextBlock Text="{Binding CharCountText}" FontSize="{StaticResource FontSizeCaption}"
+                               Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                    <TextBlock Text="{Binding CreatedText, StringFormat=　导入于 {0}}" FontSize="{StaticResource FontSizeCaption}"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 卡片模板（卡片视图，视觉统一 pass）：标题 + 来源徽标 + 字数 + 标签色点；
+             视图切换经列表区"卡片"单选钮驱动（纯 XAML，无 VM 改动），点卡片即选中行 -->
+        <DataTemplate x:Key="MaterialCardTemplate">
+            <Border Margin="2,4" Padding="12,10" CornerRadius="{StaticResource RadiusContainer}"
+                    Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                    ToolTip="{Binding Title}"
+                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                    ContextMenu="{StaticResource MaterialRowContextMenu}">
+                <StackPanel>
+                    <!-- 卡0：星标 + 标题 + 来源徽标 -->
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="{Binding FavoriteGlyph}" Style="{StaticResource MoTextButtonStyle}" Padding="2,0"
+                                Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                CommandParameter="{Binding}" ToolTip="切换收藏"/>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <Border CornerRadius="{StaticResource RadiusControl}" Padding="4,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Background="{StaticResource SelectedBgBrush}">
+                            <TextBlock Text="{Binding SourceTypeText}" FontSize="{StaticResource FontSizeCaption}"
+                                       Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                        </Border>
+                    </StackPanel>
+                    <!-- 卡1：字数 + 标签（标签色点：已打标显示主操作色点，未打标隐藏） -->
+                    <StackPanel Orientation="Horizontal" Margin="22,4,0,0">
+                        <TextBlock Text="{Binding CharCountText}" FontSize="{StaticResource FontSizeCaption}"
+                                   Foreground="{StaticResource TextSecondaryStrongBrush}" VerticalAlignment="Center"/>
+                        <!-- 统一标签样式：色点 + 标签名（胶囊角 = RadiusControl，AD-071 禁整胶囊形） -->
+                        <StackPanel Orientation="Horizontal" Margin="8,0,0,0"
+                                    Visibility="{Binding TagsText, Converter={StaticResource StringNotEmptyToVis}}">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding TagsText}" FontSize="{StaticResource FontSizeCaption}"
+                                       Foreground="{StaticResource TextSecondaryStrongBrush}" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
+                        </StackPanel>
+                        <!-- 未打标占位（隐藏色点，仅次级文字） -->
+                        <TextBlock Text="未打标" FontSize="{StaticResource FontSizeCaption}"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding TagsText}" Value="未打标">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- 视图切换单选钮样式（与时间线/剧情规划视图切换同视觉语言：选中 = 主操作色底 + 浮起层色文字） -->
+        <Style x:Key="MoViewSwitchRadioStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource BgPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSecondary}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource ButtonTextOnAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 详情页签按钮样式（视觉统一 pass：选中页签 = 主操作色 10% 底（SelectedBg）+ 主操作色文字；
+             选中判定经页 VM DetailTabIndex 与 EqualToVis 转换后比较，纯 XAML 无 VM 改动） -->
+        <Style x:Key="DetailTabButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSecondary}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverOverlayBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=0}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=1}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=2}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=3}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="12,10,12,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============ 页头：标题 + 工具条（导入文件 / 剪贴板导入 / 刷新） ============ -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="素材参考" Style="{StaticResource MoPageTitleText}"/>
+                <TextBlock Text="素材、摘录与导入管理：五格式与剪贴板导入为全文素材，摘录可插入正文。"
+                           Style="{StaticResource MoSecondaryText}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <!-- 导入入口统一主按钮视觉（视觉统一 pass：导入文件/剪贴板导入均为主操作色） -->
+                <Button Content="导入文件" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding ImportFilesCommand}"
+                        ToolTip="选择 TXT / EPUB / PDF / HTML / MHTML 文件入导入队列（多选）"/>
+                <Button Content="剪贴板导入" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding ImportClipboardCommand}" Margin="8,0,0,0"
+                        ToolTip="把当前剪贴板内容导入为素材（保留段落结构）"/>
+                <Button Content="刷新" Style="{StaticResource MoSecondaryButtonStyle}" Command="{Binding RefreshCommand}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============ 三区主体 ============ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>   <!-- 区① 标签导航 -->
+                <ColumnDefinition Width="*"/>     <!-- 区② 素材列表 + 队列 -->
+                <ColumnDefinition Width="6*"/>    <!-- 区③ 素材详情（≥50% 宽） -->
+            </Grid.ColumnDefinitions>
+
+            <!-- ======== 区① 标签导航 ======== -->
+            <Border Grid.Column="0" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+                <DockPanel Margin="6,8">
+                    <!-- 新建标签提示（标签在"挂标签"输入行创建，Modules/03 §2 快捷新建） -->
+                    <TextBlock DockPanel.Dock="Bottom" Text="标签在详情「标签」页签输入后自动创建。"
+                               Style="{StaticResource MoCaptionText}" Margin="8,6,4,2" TextWrapping="Wrap"/>
+                    <ListBox ItemsSource="{Binding TagNavItems}" SelectedItem="{Binding SelectedTagNav, Mode=TwoWay}"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             ItemContainerStyle="{StaticResource MoListBoxItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <!-- 固定项（全部素材/收藏）与标签池条目同列表呈现；标签条目带统一色环（视觉统一 pass） -->
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- 色环：仅真实标签条目显示（固定项 IsAll/IsFavorite 隐藏）；描边主操作色、透明底 -->
+                                    <Ellipse Width="9" Height="9" StrokeThickness="1.5" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Stroke" Value="{StaticResource AccentBrush}"/>
+                                                <Setter Property="Margin" Value="0,0,6,0"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAll}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- ======== 区② 素材列表 + 导入队列 ======== -->
+            <Grid Grid.Column="1" Margin="10,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 搜索框（material_fts，300ms 防抖；Modules/03 §2）+ 列表/卡片视图切换（视觉统一 pass） -->
+                <Border Grid.Row="0" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0">
+                            <TextBox Style="{StaticResource MoInputTextBoxStyle}"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="搜索素材（标题含 / 内容含）…" Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="{StaticResource FontSizeSecondary}" Margin="9,0,0,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Visibility="{Binding SearchText, Converter={StaticResource StringEmptyToVis}}"/>
+                        </Grid>
+                        <!-- 双视图切换：列表（行式）/ 卡片（标题+来源+字数+标签色点）；选中 = 主操作色底 -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <RadioButton x:Name="ListModeRadio" Content="列表" Style="{StaticResource MoViewSwitchRadioStyle}"
+                                         GroupName="matViewMode" IsChecked="True"/>
+                            <RadioButton Content="卡片" Style="{StaticResource MoViewSwitchRadioStyle}" GroupName="matViewMode"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 素材列表空态 / 清筛选入口（Modules/03 §10 空态） -->
+                <StackPanel Grid.Row="1" Visibility="{Binding MaterialsEmptyText, Converter={StaticResource StringNotEmptyToVis}}" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding MaterialsEmptyText}" Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap"/>
+                    <Button Content="清空搜索与筛选" Style="{StaticResource MoTextButtonStyle}" Padding="4,0" Margin="0,2,0,0"
+                            HorizontalAlignment="Left" Command="{Binding ClearFiltersCommand}"/>
+                </StackPanel>
+
+                <!-- 素材列表（虚拟化；行=标题/来源徽标/字数/星标/导入时间；卡片=标题/来源/字数/标签色点；
+                     视图切换经 ListModeRadio.IsChecked 纯 XAML 驱动 ItemTemplate 切换） -->
+                <ListBox Grid.Row="2" ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0" Padding="0,2"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                         ItemContainerStyle="{StaticResource MoListBoxItemStyle}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox">
+                            <Setter Property="ItemTemplate" Value="{StaticResource MaterialRowTemplate}"/>
+                            <Style.Triggers>
+                                <!-- 未勾选"列表"（即选中"卡片"）→ 切换卡片模板 -->
+                                <DataTrigger Binding="{Binding IsChecked, ElementName=ListModeRadio}" Value="False">
+                                    <Setter Property="ItemTemplate" Value="{StaticResource MaterialCardTemplate}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.Style>
+                </ListBox>
+
+                <!-- 加载更多 + 队列区 -->
+                <StackPanel Grid.Row="3" Margin="0,6,0,0">
+                    <Button Content="加载更多" Style="{StaticResource MoSecondaryButtonStyle}" HorizontalAlignment="Left"
+                            Command="{Binding LoadMoreCommand}" Visibility="{Binding HasMoreMaterials, Converter={StaticResource BoolToVis}}"/>
+
+                    <!-- 导入队列（可折叠，Modules/03 §3.1 队列窗口可关闭） -->
+                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,2"
+                            Visibility="{Binding IsQueueVisible, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Content="隐藏" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding ClearFinishedQueueCommand}" ToolTip="移除已完成的队列行（成功/失败/重复/取消）"/>
+                                <TextBlock VerticalAlignment="Center">
+                                    <Run Text="导入队列" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSecondary}"
+                                         Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <Run Text="{Binding ActiveQueueCount, Mode=OneWay}" FontSize="{StaticResource FontSizeCaption}"
+                                         Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                    <Run Text=" 项进行中" FontSize="{StaticResource FontSizeCaption}"
+                                         Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                </TextBlock>
+                            </DockPanel>
+                            <!-- 队列为空占位 -->
+                            <TextBlock Text="暂无导入任务。" Style="{StaticResource MoCaptionText}" Margin="0,4,0,0"
+                                       Visibility="{Binding QueueRows.Count, Converter={StaticResource CountZeroToVis}}"/>
+                            <!-- 队列行：文件名 + 六态文案 + 进度条 + 取消（Modules/03 §3.1） -->
+                            <ItemsControl ItemsSource="{Binding QueueRows}" MaxHeight="220" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                            <StackPanel>
+                                                <DockPanel LastChildFill="True">
+                                                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource MoTextButtonStyle}" Padding="4,0"
+                                                            Command="{Binding CancelCommand}" CommandParameter="{Binding}"
+                                                            Visibility="{Binding CanCancel, Converter={StaticResource BoolToVis}}"
+                                                            ToolTip="取消该导入项（解析中断即丢弃，不落库）"/>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" MaxWidth="180" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding StateText}" FontSize="{StaticResource FontSizeCaption}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MoCaptionText}">
+                                                                    <Style.Triggers>
+                                                                        <!-- 六态配色：成功=强调 / 失败=错误 / 重复·取消=提醒 / 进行=次级 -->
+                                                                        <DataTrigger Binding="{Binding StateText}" Value="成功">
+                                                                            <Setter Property="Foreground" Value="{StaticResource TextAccentBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StateText}" Value="失败">
+                                                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StateText}" Value="重复">
+                                                                            <Setter Property="Foreground" Value="{StaticResource TextWarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding StateText}" Value="已取消">
+                                                                            <Setter Property="Foreground" Value="{StaticResource TextWarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <!-- 行内进度条（仅解析中展示；令牌化：MoSlimProgressBarStyle = 骨架色轨道 + 主操作色进度） -->
+                                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}"
+                                                             Style="{StaticResource MoSlimProgressBarStyle}" Margin="0,4,0,0"
+                                                             Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVis}}"/>
+                                                <!-- 结果/错误话术与 Duplicate 补充话术 -->
+                                                <TextBlock Text="{Binding MessageText}" Style="{StaticResource MoCaptionText}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                                           Visibility="{Binding MessageText, Converter={StaticResource StringNotEmptyToVis}}"/>
+                                                <TextBlock Text="{Binding DuplicateHint}" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextWarningBrush}"
+                                                           TextWrapping="Wrap" Margin="0,2,0,0"
+                                                           Visibility="{Binding DuplicateHint, Converter={StaticResource StringNotEmptyToVis}}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- ======== 区③ 素材详情（未选中时空态引导） ======== -->
+            <Border Grid.Column="2" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+                <Grid>
+                    <!-- 未选中素材：空态引导（Modules/03 §10 空态） -->
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360"
+                                Visibility="{Binding SelectedMaterial, Converter={StaticResource NullToVisible}}">
+                        <TextBlock Text="从中间列表选择素材查看详情" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="详情提供全文分页预览、摘录管理、来源信息与标签编辑。"
+                                   Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,6,0,0"
+                                   TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- 选中素材：详情页签组（非 null → Visible） -->
+                    <DockPanel Margin="0"
+                               Visibility="{Binding SelectedMaterial, Converter={StaticResource NullToCollapsed}}">
+
+                    <!-- 详情头：标题 + 星标 + 插入正文 + 删除 -->
+                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{Binding SelectedMaterial.FavoriteGlyph}" Style="{StaticResource MoTextButtonStyle}" Padding="2,0"
+                                        Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding SelectedMaterial}"
+                                        ToolTip="切换收藏" FontSize="{StaticResource FontSizeSection}"/>
+                                <TextBlock Text="{Binding SelectedMaterial.Title}" Style="{StaticResource MoSectionTitleText}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="插入正文" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding InsertMaterialCommand}"
+                                        CommandParameter="{Binding SelectedMaterial}" Margin="0,0,8,0"
+                                        ToolTip="把素材全文插入写作台当前章节光标处（>2000 字会先确认）"/>
+                                <Button Content="删除…" Style="{StaticResource MoDangerButtonStyle}" Command="{Binding DeleteMaterialCommand}"
+                                        CommandParameter="{Binding SelectedMaterial}"
+                                        ToolTip="删除素材（将级联删除其摘录，需确认）"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 详情页签条 -->
+                    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="全文预览" Style="{StaticResource DetailTabButtonStyle}" Command="{Binding SwitchDetailTabCommand}" CommandParameter="0"/>
+                            <Button Content="摘录" Style="{StaticResource DetailTabButtonStyle}" Command="{Binding SwitchDetailTabCommand}" CommandParameter="1"/>
+                            <Button Content="来源信息" Style="{StaticResource DetailTabButtonStyle}" Command="{Binding SwitchDetailTabCommand}" CommandParameter="2"/>
+                            <Button Content="标签" Style="{StaticResource DetailTabButtonStyle}" Command="{Binding SwitchDetailTabCommand}" CommandParameter="3"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 页签内容：按 DetailTabIndex 切换可见性（页签条按钮经 SwitchDetailTabCommand 置索引） -->
+                    <Grid Margin="12,8">
+                        <!-- 页签 0：全文分页预览（5000 字/页 + 工具栏，Modules/03 §7） -->
+                        <Grid Visibility="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=0}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <!-- 预览工具栏：翻页 + 素材内搜索 + 存为摘录 + 插入选区 -->
+                            <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Left" Content="存为摘录" Style="{StaticResource MoSecondaryButtonStyle}"
+                                        Command="{Binding CreateExcerptFromSelectionCommand}"
+                                        ToolTip="把预览中划选的文字保存为摘录（独立副本）"/>
+                                <Button DockPanel.Dock="Left" Content="插入选区" Style="{StaticResource MoSecondaryButtonStyle}" Margin="6,0,0,0"
+                                        Command="{Binding InsertSelectionCommand}"
+                                        ToolTip="选区插入推荐走「存为摘录 → 摘录插入」链路（AD-040 摘录优先）"/>
+                                <Button DockPanel.Dock="Right" Content="素材内搜索" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding SearchInPreviewCommand}" ToolTip="定位到首个命中所在页"/>
+                                <Button DockPanel.Dock="Right" Content="尾页" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding JumpPreviewPageCommand}" CommandParameter="end"/>
+                                <Button DockPanel.Dock="Right" Content="首页" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding JumpPreviewPageCommand}" CommandParameter="home"/>
+                                <Button DockPanel.Dock="Right" Content="◀" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding FlipPreviewPageCommand}" CommandParameter="-"/>
+                                <Button DockPanel.Dock="Right" Content="▶" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                        Command="{Binding FlipPreviewPageCommand}" CommandParameter="+"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PreviewPageText}" Style="{StaticResource MoCaptionText}"
+                                           VerticalAlignment="Center" Margin="4,0"/>
+                            </DockPanel>
+                            <!-- 只读预览文本框（SelectionStart/Length 经附加行为双向回读，供"存为摘录"换算全局偏移；
+                                  直接绑定 TextBox.SelectionStart 为普通 CLR 属性会抛 XamlParseException，故用 beh:TextBoxCaretBehavior。
+                                  阅读体验（视觉统一 pass）：纸底 + 衬线正文 + 14px 字号（FontSizeSection），分页工具保持不变） -->
+                            <TextBox Grid.Row="1" Text="{Binding PreviewText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                                     Background="{StaticResource BgPaperBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                                     Padding="14,10" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                     beh:TextBoxCaretBehavior.SelectionStart="{Binding PreviewSelectionStart, Mode=TwoWay}"
+                                     beh:TextBoxCaretBehavior.SelectionLength="{Binding PreviewSelectionLength, Mode=TwoWay}"
+                                     FontFamily="{StaticResource FontSerif}" FontSize="{StaticResource FontSizeSection}"/>
+                            <TextBlock Grid.Row="2" Text="提示：在预览中划选文字后可「存为摘录」；插入正文推荐经摘录进行。"
+                                       Style="{StaticResource MoCaptionText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        </Grid>
+
+                        <!-- 页签 1：摘录（列表 + 行内操作） -->
+                        <Grid Visibility="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=1}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding MaterialExcerpts.Count, StringFormat=该素材共 {0} 条摘录（摘录为独立副本，可整条插入正文）}"
+                                       Style="{StaticResource MoSecondaryText}" Margin="0,0,0,6"/>
+                            <!-- 摘录空态 -->
+                            <TextBlock Grid.Row="1" Text="该素材还没有摘录：到「全文预览」划选文字后点「存为摘录」。"
+                                       Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap"
+                                       Visibility="{Binding MaterialExcerpts.Count, Converter={StaticResource CountZeroToVis}}"/>
+                            <!-- 摘录卡片列表 -->
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding MaterialExcerpts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource RadiusContainer}" Padding="10,8" Margin="0,4">
+                                                <StackPanel>
+                                                    <!-- 行0：星标 + 标题 + 收藏切换 -->
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="{Binding FavoriteGlyph}" Style="{StaticResource MoTextButtonStyle}" Padding="2,0"
+                                                                Command="{Binding DataContext.ToggleExcerptFavoriteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" ToolTip="切换收藏"/>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                    <!-- 行1：内容摘要 -->
+                                                    <TextBlock Text="{Binding Snippet}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                               FontSize="{StaticResource FontSizeSecondary}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                    <!-- 行2：位置引用 + 标签 -->
+                                                    <TextBlock Text="{Binding PositionRef, StringFormat=位置 {0}}" FontSize="{StaticResource FontSizeCaption}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                                                    <TextBlock Text="{Binding TagsText, StringFormat=标签：{0}}" FontSize="{StaticResource FontSizeCaption}"
+                                                               Foreground="{StaticResource TextSecondaryStrongBrush}" Margin="0,2,0,0"/>
+                                                    <!-- 行3：插入正文 / 打标 / 删除 -->
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button Content="插入正文" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                                                Command="{Binding DataContext.InsertExcerptCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" ToolTip="把整条摘录插入写作台光标处"/>
+                                                        <Button Content="打标…" Style="{StaticResource MoTextButtonStyle}" Padding="6,0" Margin="6,0,0,0"
+                                                                Command="{Binding DataContext.TagExcerptCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="删除…" Style="{StaticResource MoTextButtonStyle}" Padding="6,0" Margin="6,0,0,0"
+                                                                Command="{Binding DataContext.DeleteExcerptCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- 页签 2：来源信息（origin_ref 展示，Modules/03 §2 区③） -->
+                        <Grid Visibility="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=2}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="来源信息" Style="{StaticResource MoSectionTitleText}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding OriginInfoText}" FontFamily="{StaticResource FontMono}"
+                                               FontSize="{StaticResource FontSizeSecondary}" TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextPrimaryBrush}"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- 页签 3：标签编辑（挂标签输入行；标签池经左侧导航查看） -->
+                        <Grid Visibility="{Binding DetailTabIndex, Converter={StaticResource EqualToVis}, ConverterParameter=3}">
+                            <StackPanel>
+                                <TextBlock Text="标签" Style="{StaticResource MoSectionTitleText}" Margin="0,0,0,6"/>
+                                <DockPanel LastChildFill="True">
+                                    <Button DockPanel.Dock="Right" Content="挂标签" Style="{StaticResource MoPrimaryButtonStyle}" Margin="6,0,0,0"
+                                            Command="{Binding AddTagCommand}" ToolTip="给当前素材挂标签；标签不存在则自动创建"/>
+                                    <TextBox Style="{StaticResource MoInputTextBoxStyle}" Text="{Binding NewTagName, UpdateSourceTrigger=PropertyChanged}"
+                                             VerticalAlignment="Top"/>
+                                </DockPanel>
+                                <TextBlock Text="输入标签名后点「挂标签」；同名标签自动复用。标签可在左侧导航快速过滤。"
+                                           Style="{StaticResource MoCaptionText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ============ 初始态：未打开项目（Modules/03 §10，全页引导） ============ -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{Binding HasProject, Converter={StaticResource InverseBoolToVis}}">
+            <TextBlock Text="尚未打开项目" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center"/>
+            <TextBlock Text="素材中心随项目存放；请先在工作台打开或新建项目，再导入素材。"
+                       Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+            <Button Content="去工作台" Style="{StaticResource MoPrimaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0"
+                    Command="{Binding GoWorkbenchCommand}"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

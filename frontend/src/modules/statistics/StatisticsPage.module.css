@@ -1,0 +1,214 @@
+/* 统计与进度页样式：统计卡网格 + 自绘 SVG 图表容器 + 空态 */
+
+.page {
+  padding: var(--space-xl) var(--space-lg);
+  overflow-y: auto;
+  height: 100%;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* 读取失败提示 */
+.errorNote {
+  margin-top: var(--space-md);
+  color: var(--color-error);
+  font-size: var(--font-size-base);
+}
+
+/* ===== 空态 ===== */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xl);
+  padding: var(--space-xl);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-ink-secondary);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* ===== 四统计卡 ===== */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-sm);
+  transition:
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+/* 悬停反馈（v0.6.3：统计页此前全静态，与其他页卡片语言不一致） */
+.card:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+  border-color: var(--color-accent-soft);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+/* 图标章：强调色浅底圆片 */
+.cardIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-md);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  flex-shrink: 0;
+}
+
+.cardLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+.cardValue {
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 图表区 ===== */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+.chartPanel {
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.chartPanel:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.chartTitle {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+
+.chartSvg {
+  width: 100%;
+  height: auto;
+}
+
+/* 图表内文字色（SVG text 直接用 token 变量） */
+.axisText {
+  font-size: 11px;
+  fill: var(--color-ink-secondary);
+}
+
+.valueText {
+  font-size: 11px;
+  fill: var(--color-ink);
+}
+
+/* 横向条形图行 */
+.barRow {
+  display: grid;
+  /* v0.7.5：右侧数值列加宽（72px 时「3 章」会折成两行） */
+  grid-template-columns: 88px 1fr 96px;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: 6px;
+  font-size: var(--font-size-sm);
+}
+
+.barTrack {
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-panel);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  transition: width var(--duration-base) var(--ease-out);
+}
+
+.barName {
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barValue {
+  color: var(--color-ink-secondary);
+  text-align: right;
+  white-space: nowrap; /* v0.7.5：数值单行，禁止「X 章」折行 */
+}
+
+/* 目标环说明文字 */
+/* v0.7.5：目标环与说明并排，压缩整页高度（原纵向排布导致末行落在折叠线被半遮） */
+.goalBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.ringLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}

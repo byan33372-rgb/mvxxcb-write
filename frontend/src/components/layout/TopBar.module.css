@@ -1,0 +1,337 @@
+/* 顶栏布局：三段 flex（左/中弹性/右），底边框分隔 */
+/* v1.0.12：app-region 原生拖动层（WebView2 IsNonClientRegionSupportEnabled 转发 → HTCAPTION 原生移动循环）。
+   JS 拖拽流在 navigateVT（View Transitions）跳页后会永久沉默（2026-11-23 扫描实测：搜索框点击跳页后
+   全顶栏 pointerdown 流死亡、仅剩文本选择手势），原生层不受 React/VT 状态影响，作为主拖拽机制；
+   交互簇（搜索框/项目下拉/右侧链接/窗控钮）no-drag 保点击。 */
+.resizeTop {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  z-index: 3;
+  cursor: ns-resize;
+  app-region: no-drag; /* 必须：否则 header 的 drag 区把这 6px 变成原生拖动 */
+}
+
+.resizeCornerTl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  z-index: 3;
+  cursor: nwse-resize;
+  app-region: no-drag;
+}
+
+.resizeCornerTr {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  z-index: 3;
+  cursor: nesw-resize;
+  app-region: no-drag;
+}
+
+.topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  height: 56px;
+  padding: 0 var(--space-md);
+  background: var(--color-bg-content);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  app-region: drag;
+  user-select: none; /* v1.0.12：禁顶栏文本选择——选择手势会压制 app-region 拖拽命中（实测 logo img 可拖、文字点不可拖的分裂根因） */
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.appName {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  /* v0.7.12：挤压态收品牌全名，羽笔 logo + 项目名即可辨识，搜索框吃回空间 */
+  .appName {
+    display: none;
+  }
+}
+
+.projectSwitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-secondary);
+  transition: background var(--duration-fast) var(--ease-out);
+  /* v0.7.12：挤压态禁竖排换行——项目名单行省略（侧栏打开视口 ~760px 时「67之旅」曾折成两行） */
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.projectSwitch:hover {
+  background: var(--color-bg-panel);
+}
+
+/* ===== 项目切换下拉（v0.6.4） ===== */
+.projectWrap {
+  position: relative;
+  min-width: 0;
+  app-region: no-drag; /* v1.0.12：切换按钮与下拉菜单保点击 */
+}
+
+.projectMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: 360px;
+  max-width: 70vw;
+  padding: 6px;
+  background: var(--color-bg-content);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.menuHeader {
+  padding: 6px 10px 4px;
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.04em;
+  color: var(--color-ink-secondary);
+}
+
+.menuEmpty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--color-ink);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--color-accent-tint);
+}
+
+.menuItem:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.menuItemCurrent {
+  background: var(--color-accent-soft);
+}
+
+.menuItemIcon {
+  color: var(--color-ink-secondary);
+  flex-shrink: 0;
+}
+
+.menuItemText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.menuItemName {
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuItemMeta {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuError {
+  margin: 6px 4px 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-error-wash);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.menuFooter {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.menuFooterBtn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.menuFooterBtn:hover {
+  background: var(--color-bg-panel);
+}
+
+.spin {
+  animation: topbar-spin 0.9s linear infinite;
+}
+
+@keyframes topbar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.searchBox {
+  flex: 1;
+  min-width: 0; /* v0.7.12：允许被右侧固定项压缩，占位符单行省略 */
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-secondary);
+  background: var(--color-bg);
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+  app-region: no-drag; /* v1.0.12：保点击跳全局搜索；拖拽由 TSX 阈值流承接 */
+}
+
+.searchBox:hover {
+  border-color: var(--color-accent);
+}
+
+/* v1.0.15：搜索框焦点/活动态环（focus-within 兼顾键盘与点击进入） */
+.searchBox:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.searchPlaceholder {
+  flex: 1;
+  text-align: left;
+  /* v0.7.12：挤压态（浏览器侧栏打开，视口 ~760px）占位文字不再换行堆叠——单行省略 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.searchKbd {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  opacity: 0.8;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  app-region: no-drag; /* v1.0.12：数据管理/设置链接保点击 */
+}
+
+.iconLink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  transition: background var(--duration-fast) var(--ease-out);
+  /* v0.7.12：挤压态禁竖排换行（「数据管理」「设置」曾折成两行） */
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.iconLink:hover {
+  background: var(--color-bg-panel);
+}
+
+/* v1.0.1 集成式标题栏窗控三钮（参考 ZCode）：贴最右、无文案、悬停浅底；关闭钮悬停红 */
+.winControls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--space-xs);
+  flex-shrink: 0;
+  app-region: no-drag; /* v1.0.12：窗控三钮保点击（原 data-nodrag 同义的原生层声明） */
+}
+
+.winBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.winBtn:hover {
+  background: var(--color-bg-panel);
+}
+
+.winBtnClose:hover {
+  background: rgba(160, 82, 77, 0.85);
+  color: #FFFFFF;
+}
+
+/* v0.7.12：浏览器侧栏打开时主层视口变窄——顶栏利用空间重排（快捷键提示让位、搜索框吃满中段） */
+@media (max-width: 900px) {
+  .searchKbd {
+    display: none;
+  }
+  .searchBox {
+    max-width: none;
+  }
+}

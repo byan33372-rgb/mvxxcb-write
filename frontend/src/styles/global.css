@@ -1,0 +1,175 @@
+/**
+ * 全局样式：reset、字体声明、滚动条。
+ * 在 main.tsx 中最先引入（tokens.css 之后），保证层叠顺序正确。
+ */
+
+/* ===== Reset ===== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  /* 应用是满屏工作台，禁止出现整页滚动；滚动发生在中央工作区内部 */
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  color: var(--color-ink);
+  background-color: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 中文正文/稿纸文字统一用宋体链（编辑器、预览、文档类文本） */
+.serif-text,
+.editor-surface {
+  font-family: var(--font-serif);
+  line-height: var(--line-height-body);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--duration-press) var(--ease-press),
+    transform var(--duration-press) var(--ease-press);
+}
+
+/* v1.0.15 按压微反馈（ui-moments）：45ms 快出 + 0.5px 下压 + 透明度。
+   克制幅度，贴合水墨石墨的「淡雅宁静」；组件自带 transition 的会以组件为准。 */
+button:not(:disabled):active {
+  opacity: 0.82;
+  transform: translateY(0.5px);
+}
+
+a:active {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+/* ===== 滚动条（参考图的细暖灰风格） ===== */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: var(--radius-full);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-ink-secondary);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ===== 通用交互反馈 ===== */
+::selection {
+  background: var(--color-accent-highlight); /* 强调绿半透明选区（随深色主题翻转） */
+}
+
+/* 焦点可见性：键盘导航时用强调绿描边 */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* ===== 通用工具类 ===== */
+.text-secondary {
+  color: var(--color-ink-secondary);
+}
+
+.badge-mock {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+/* ===== 路由切换过渡（v0.6.3）：页面挂载时轻量上浮淡入 =====
+ * 由 AppLayout 的 keyed 工作区容器触发（一级路由变化才重放，参数变化不重放） */
+@keyframes route-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.route-fade {
+  animation: route-fade-in var(--duration-base) var(--ease-out);
+}
+
+/* 尊重系统减少动态效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .route-fade {
+    animation: none;
+  }
+}
+
+
+/* v0.7.18：路由切换 View Transitions（指南 same-document-transitions）
+   React Router viewTransition prop 内部走 document.startViewTransition；
+   用户偏好减弱动效时完全关闭（指南 MANDATORY）。 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

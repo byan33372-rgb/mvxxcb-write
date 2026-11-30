@@ -1,0 +1,412 @@
+/* 工作台（项目工作台）页样式：暖纸面板卡片 + 弹窗 + 空态 */
+
+.page {
+  padding: var(--space-xl) var(--space-lg);
+  overflow-y: auto;
+  height: 100%;
+  scrollbar-gutter: stable; /* v0.7.18：滚动条出现/消失不再挤压内容 */
+  }
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 仪表盘统计卡（批次 5；口径与统计页一致） ===== */
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+}
+
+.statCard {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-sm);
+  /* v1.0.15：统计卡悬停描边过渡（与项目卡片同一反馈语言） */
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.statCard:hover {
+  border-color: var(--color-accent);
+}
+
+.statIcon {
+  margin-top: 2px;
+  color: var(--color-nav);
+  flex-shrink: 0;
+}
+
+.statBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+.statValue {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.2;
+}
+
+.statSub {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 工具行：新建项目入口 ===== */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.toolbar > :first-child {
+  margin-right: auto;
+}
+
+.locationRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.locationRow .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 主操作按钮：墨绿底白字 */
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-nav);
+  color: var(--color-on-solid);
+  font-size: var(--font-size-base);
+  transition: background var(--duration-fast) var(--ease-out),
+    opacity var(--duration-press) var(--ease-press),
+    transform var(--duration-press) var(--ease-press);
+}
+
+.primaryBtn:hover {
+  background: var(--color-nav-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ===== 项目卡片网格 ===== */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-sm);
+  transition:
+    box-shadow var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* 可整卡点开（v0.6.3 P2-4）：项目在位时单击卡片任意处即打开项目 */
+.cardClickable {
+  cursor: pointer;
+  /* v1.0.15：悬停抬升 1px + 软阴影（ui-moments 卡片反馈的克制版） */
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.cardClickable:hover {
+  border-color: var(--color-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardClickable:hover {
+    transform: none;
+  }
+}
+
+/* 文件缺失态卡片：整体降饱和提示 */
+.cardMissing {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.cardName {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardPath {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  /* v0.7.4 美化：路径单行省略（此前 anywhere 换行占三行，卡片高度失衡） */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardMeta {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+/* 文件缺失徽标 */
+.missingBadge {
+  align-self: flex-start;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+  background: var(--color-error-soft);
+}
+
+/* 卡片操作行 */
+.cardActions {
+  display: flex;
+  gap: var(--space-xs);
+  /* v0.7.4 美化：操作行钉底，多卡片等高对齐 */
+  margin-top: auto;
+  padding-top: var(--space-xs);
+}
+
+/* 次级按钮：描边样式 */
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.ghostBtn:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.ghostBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 危险操作按钮（删除） */
+.dangerBtn {
+  color: var(--color-error);
+}
+
+/* ===== 空态：开始你的创作之旅 ===== */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xl);
+  padding: var(--space-xl);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-ink-secondary);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* ===== 弹窗（新建项目 / 删除确认） ===== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay-scrim);
+}
+
+.modal {
+  width: min(440px, calc(100vw - 64px));
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+  box-shadow: var(--shadow-lg);
+  /* v1.0.15：弹窗入场（160ms 淡入 + 0.98→1 微缩放，克制不弹跳） */
+  animation: modal-in 160ms var(--ease-out);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    animation: none;
+  }
+}
+
+.modalTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.modalText {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 表单字段 */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+}
+
+.fieldLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+.input {
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: var(--font-size-base);
+}
+
+.input:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+/* 表单错误提示（重名错误等宿主返回话术） */
+.errorText {
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+}
+
+/* 打开/移除操作错误提示（v0.6.3：行内展示，与整体风格一致） */
+.actionError {
+  margin-top: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--color-error-wash);
+}
+
+/* 弹窗按钮行 */
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-top: var(--space-lg);
+}
+
+/* 提交中的行内提示 */
+.loadingHint {
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-accent);
+}
+
+/* v1.0.14 导出弹窗 */
+.radioRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.radioOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.radioOption input {
+  accent-color: var(--color-accent);
+}
+
+.dirRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.dirText {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  word-break: break-all;
+}
+
+.okText {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-success);
+  word-break: break-all;
+}

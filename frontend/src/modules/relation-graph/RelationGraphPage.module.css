@@ -1,0 +1,358 @@
+/* 关系图页样式：左栏词条选择 + SVG 力导向图 + 节点浮卡 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-xl) var(--space-lg);
+  height: 100%;
+  overflow: hidden;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 主区：左栏 + 画布 ===== */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+.sidePanel {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  overflow-y: auto;
+  padding-right: var(--space-xs);
+}
+
+.searchRow {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.searchInput {
+  flex: 1;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-content);
+  font-size: var(--font-size-sm);
+}
+
+.searchInput:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+.searchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--color-nav);
+  color: var(--color-on-solid);
+  font-size: var(--font-size-sm);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.searchBtn:hover:not(:disabled) {
+  background: var(--color-nav-hover);
+}
+
+.searchBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 词条候选列表 */
+.candidateList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.candidateBtn {
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.candidateBtn:hover {
+  background: var(--color-bg-panel);
+}
+
+.candidateName {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-ink);
+  display: block;
+}
+
+.candidateSummary {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.candidateType {
+  font-size: 12px;
+  color: var(--color-accent);
+  margin-right: 6px;
+}
+
+/* 当前中心词条 */
+.centerCard {
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm);
+  background: var(--color-accent-tint);
+}
+
+.centerLabel {
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+.centerName {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+  margin-top: 2px;
+}
+
+.centerMeta {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  margin-top: 2px;
+}
+
+.relayoutBtn {
+  margin-top: var(--space-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--space-sm);
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.relayoutBtn:hover {
+  background: var(--color-bg-panel);
+}
+
+.sideHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  line-height: 1.7;
+}
+
+.sideError {
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+}
+
+/* ===== 画布 ===== */
+.canvasWrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-paper);
+  overflow: hidden;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.canvasPanning {
+  cursor: grabbing;
+}
+
+/* 边与标签 */
+.edgeLine {
+  stroke: var(--color-ink-secondary);
+  stroke-width: 1.4;
+  opacity: 0.75;
+}
+
+.edgeLabel {
+  font-size: 12px;
+  fill: var(--color-ink-secondary);
+  paint-order: stroke;
+  stroke: var(--color-bg-paper);
+  stroke-width: 4px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  user-select: none;
+}
+
+/* 节点（圆角矩形 + 名称） */
+.nodeRect {
+  fill: var(--color-bg-content);
+  stroke: var(--color-border);
+  stroke-width: 1.2;
+  cursor: pointer;
+}
+
+.nodeRectCenter {
+  fill: var(--color-accent-soft-strong);
+  stroke: var(--color-accent);
+  stroke-width: 1.8;
+}
+
+.nodeRect:hover {
+  stroke: var(--color-accent);
+}
+
+.nodeText {
+  font-size: 13px;
+  fill: var(--color-ink);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ===== 节点浮出词条卡 ===== */
+.nodePopover {
+  position: absolute;
+  width: 240px;
+  background: var(--color-bg-content);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-sm);
+  z-index: 20;
+}
+
+.popoverName {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.popoverType {
+  font-size: 12px;
+  color: var(--color-accent);
+  margin-top: 2px;
+}
+
+.popoverSummary {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  line-height: 1.6;
+  margin-top: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.popoverActions {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.popoverBtn {
+  padding: 2px var(--space-sm);
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.popoverBtn:hover {
+  background: var(--color-accent-soft);
+}
+
+.popoverClose {
+  border: 1px solid var(--color-border);
+  color: var(--color-ink-secondary);
+}
+
+.popoverClose:hover {
+  background: var(--color-bg-panel);
+}
+
+/* ===== 空态（画布内引导） ===== */
+.canvasEmpty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  color: var(--color-ink-secondary);
+  text-align: center;
+  padding: var(--space-lg);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* 画布右下角缩放提示（两主题安全：面板底色 + 细边 + 投影，不再硬编码暖纸白） */
+.zoomHint {
+  position: absolute;
+  right: var(--space-sm);
+  bottom: var(--space-xs);
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+  background: var(--color-bg-content);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+}
+
+/* 图顶部错误条 */
+.canvasError {
+  position: absolute;
+  left: var(--space-sm);
+  top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+  background: var(--color-error-wash);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-md);
+  padding: 2px var(--space-sm);
+  z-index: 20;
+}

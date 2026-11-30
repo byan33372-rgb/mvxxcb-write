@@ -1,0 +1,222 @@
+/* 软件设置页样式：设置分组卡片 + 表单行 */
+
+.page {
+  padding: var(--space-xl) var(--space-lg);
+  overflow-y: auto;
+  height: 100%;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* 设置分组 */
+.section {
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-content);
+}
+
+.sectionTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+
+/* 设置行：标签 + 控件 */
+.row {
+  display: grid;
+  grid-template-columns: 180px 1fr auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0;
+}
+
+.rowLabel {
+  font-size: var(--font-size-base);
+  color: var(--color-ink);
+}
+
+.rowHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  grid-column: 2 / 4;
+}
+
+.input {
+  max-width: 220px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: var(--font-size-sm);
+}
+
+.input:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+.select {
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: var(--font-size-sm);
+}
+
+/* 字体族预设选择 */
+.fontBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.fontBtn {
+  padding: 4px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.fontBtnOn {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+/* 主题切换按钮 */
+.themeBtns {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.themeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.themeBtnOn {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+/* 保存状态提示 */
+.savedHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-success);
+}
+
+/* 偏好不可用提示（未打开项目时宿主返回业务错误） */
+.prefHint {
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+}
+
+/* ===== 快捷键设置（v0.6.3 P2-2） ===== */
+.shortcutBtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.shortcutBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.shortcutBtn:hover {
+  border-color: var(--color-accent);
+}
+
+/* 录制中：强调色描边呼吸 */
+.shortcutBtnRecording {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+  animation: shortcut-pulse 1.2s var(--ease-out) infinite;
+}
+
+@keyframes shortcut-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--color-accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 4px var(--color-accent-soft);
+  }
+}
+
+.shortcutPending {
+  font-size: var(--font-size-sm);
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcutConfirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--color-nav);
+  color: var(--color-on-solid);
+  font-size: var(--font-size-sm);
+}
+
+.shortcutConfirm:hover:not(:disabled) {
+  background: var(--color-nav-hover);
+}
+
+.shortcutConfirm:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.shortcutCancel {
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-secondary);
+  padding: 3px var(--space-xs);
+  border-radius: var(--radius-sm);
+}
+
+.shortcutCancel:hover {
+  background: var(--color-bg-panel);
+  color: var(--color-ink);
+}
+
+/* 快捷键提示/冲突话术（验收要求"冲突提示可见"） */
+.shortcutHint {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+}
+
+.shortcutHintOk {
+  color: var(--color-ink-secondary);
+}

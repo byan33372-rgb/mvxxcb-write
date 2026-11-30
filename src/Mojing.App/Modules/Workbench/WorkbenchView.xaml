@@ -1,0 +1,293 @@
+﻿<UserControl x:Class="Mojing.App.Modules.Workbench.WorkbenchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        项目工作台视图（所属 Mojing.App/Modules/Workbench；UI/UX 全面重构专项：首页卡片化）：
+        最近项目以自适应卡片网格呈现（WrapPanel，每行 2~3 卡随窗口宽度自适应）。
+        卡片=项目名（大字）+ 最近打开时间 + 总字数/章节数 + 创作进度细进度条；
+        统计来源纪律：仅"本会话打开过"的项目展示真实统计（打开成功后经 IWritingStatsService 聚合一次），
+        其余卡片诚实显示"打开后统计"，禁止假数据（详见 WorkbenchViewModel.Cards.cs 方案注释）。
+        卡片交互：单击卡片=打开项目（OpenAsync→Toast）；右上角 ⋯ 菜单=删除项目（输入名确认）/从列表移除（RemoveRecentAsync）。
+        八态（AD-044）：加载骨架（卡片布局可预知 → 骨架）/ 空（插画式引导，纯 XAML 无图片文件）/ 错误横幅+重试，
+        与正常态卡片网格互斥呈现（加载与错误不得同时呈现）。
+    -->
+    <UserControl.Resources>
+        <!-- 卡片容器：bg-panel 底 + divider 描边 + 容器圆角（令牌统一，禁止页面私定颜色/圆角） -->
+        <Style x:Key="CardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusContainer}"/>
+            <Setter Property="Width" Value="350"/>
+            <Setter Property="Margin" Value="0,0,16,16"/>
+        </Style>
+        <!-- 卡片统计小数值（等宽字体：数字列对齐，UX/02 §6） -->
+        <Style x:Key="CardStatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeSection}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="FontFamily" Value="{StaticResource FontMono}"/>
+        </Style>
+        <!-- 细进度条模板：divider 轨道 + accent 前景（PART_Indicator 由 ProgressBar 按值定宽） -->
+        <ControlTemplate x:Key="SlimProgressBarTemplate" TargetType="ProgressBar">
+            <Grid>
+                <Border Background="{StaticResource DividerBrush}" CornerRadius="{StaticResource RadiusControl}" Height="4"/>
+                <Border x:Name="PART_Indicator" Background="{StaticResource AccentBrush}" CornerRadius="{StaticResource RadiusControl}"
+                        Height="4" HorizontalAlignment="Left"/>
+            </Grid>
+        </ControlTemplate>
+    </UserControl.Resources>
+    <Grid Margin="24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- 页头 -->
+            <RowDefinition Height="Auto"/>  <!-- 错误横幅（L3，UX/06 §2.3） -->
+            <RowDefinition Height="*"/>     <!-- 三态内容区 -->
+        </Grid.RowDefinitions>
+
+        <!-- ============ 页头：标题 + 新建/打开入口（统一令牌按钮规范） ============ -->
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="项目工作台" Style="{StaticResource MoPageTitleText}"/>
+                <TextBlock Text="新建、打开或管理最近项目；打开后即可进入各功能模块。"
+                           Style="{StaticResource MoSecondaryText}" Margin="0,4,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Content="新建项目" Style="{StaticResource MoPrimaryButtonStyle}"
+                        Command="{Binding NewProjectCommand}"/>
+                <Button Content="打开项目…" Style="{StaticResource MoSecondaryButtonStyle}"
+                        Command="{Binding OpenFromFileCommand}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============ 错误横幅：仅列表加载失败出现；常驻 + 重试（UX/06 §2.3 L3） ============ -->
+        <Border Grid.Row="1" Style="{StaticResource MoErrorBannerBorderStyle}"
+                Visibility="{Binding IsError, Converter={StaticResource BoolToVis}}">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="重试" Style="{StaticResource MoSecondaryButtonStyle}"
+                        Command="{Binding LoadRecentCommand}"/>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorBrush}"
+                           VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ 三态内容区 ============ -->
+        <Grid Grid.Row="2">
+
+            <!-- —— 加载态：卡片网格骨架（布局可预知 → 用骨架，UX/06 §2.2；1.2s 呼吸动画为加载类动效） —— -->
+            <WrapPanel Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+                <WrapPanel.Style>
+                    <Style TargetType="WrapPanel">
+                        <Style.Triggers>
+                            <Trigger Property="Visibility" Value="Visible">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                             From="1" To="0.45" Duration="0:0:1.2"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </WrapPanel.Style>
+                <!-- 模拟真实卡片布局的六块骨架色块（skeleton 令牌） -->
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+                <Border Style="{StaticResource CardBorderStyle}" Height="150" Background="{StaticResource SkeletonBrush}"/>
+            </WrapPanel>
+
+            <!-- —— 空态：插画式引导排版（纯 XAML：翻开的稿纸 + 笔尖意象，令牌色，无图片文件） —— -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <!-- 引导插画：两页稿纸 + 笔迹点缀（全部矩形/路径几何，禁图片） -->
+                <Grid Width="190" Height="132" HorizontalAlignment="Center">
+                    <!-- 背页：微旋转的稿纸轮廓 -->
+                    <Border Width="94" Height="112" Background="{StaticResource BgPanelBrush}"
+                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="1.5"
+                            CornerRadius="{StaticResource RadiusContainer}"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,6,0,0"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <RotateTransform Angle="-7"/>
+                        </Border.RenderTransform>
+                    </Border>
+                    <!-- 主页：亮一档的稿纸 + 模拟文字行 -->
+                    <Border Width="94" Height="112" Background="{StaticResource BgFloatBrush}"
+                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="1.5"
+                            CornerRadius="{StaticResource RadiusContainer}"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0">
+                        <StackPanel Margin="14,16,14,0">
+                            <Rectangle Height="4" Width="44" HorizontalAlignment="Left" Fill="{StaticResource DividerBrush}" RadiusX="2" RadiusY="2"/>
+                            <Rectangle Height="4" Width="62" HorizontalAlignment="Left" Margin="0,9,0,0" Fill="{StaticResource SkeletonBrush}" RadiusX="2" RadiusY="2"/>
+                            <Rectangle Height="4" Width="62" HorizontalAlignment="Left" Margin="0,9,0,0" Fill="{StaticResource SkeletonBrush}" RadiusX="2" RadiusY="2"/>
+                            <Rectangle Height="4" Width="48" HorizontalAlignment="Left" Margin="0,9,0,0" Fill="{StaticResource SkeletonBrush}" RadiusX="2" RadiusY="2"/>
+                        </StackPanel>
+                    </Border>
+                    <!-- 笔尖意象（accent 主操作色点缀） -->
+                    <Path Data="M 0,0 L 36,12 10,18 3,9 Z" Fill="{StaticResource AccentBrush}"
+                          HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,6"/>
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" Opacity="0.4"
+                             HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2,0,0,8"/>
+                </Grid>
+                <TextBlock Text="开始你的创作之旅" Style="{StaticResource MoPageTitleText}"
+                           HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                <TextBlock Text="还没有最近项目。新建第一个项目开始写作，项目数据保存在本机数据目录。"
+                           Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button Content="新建项目" Style="{StaticResource MoPrimaryButtonStyle}"
+                            Command="{Binding NewProjectCommand}"/>
+                    <Button Content="打开项目…" Style="{StaticResource MoSecondaryButtonStyle}"
+                            Command="{Binding OpenFromFileCommand}" Margin="8,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- —— 正常态：最近项目卡片网格（每行 2~3 卡自适应；Exists=false 卡半透明 + 缺失徽标） —— -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding HasList, Converter={StaticResource BoolToVis}}">
+                <ItemsControl ItemsSource="{Binding RecentProjects}">
+                    <ItemsControl.ItemsPanel>
+                        <!-- 卡片网格：WrapPanel 自动换行，行内卡数随窗口宽度自适应（350+16 间距 → 3 卡约 1100px） -->
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Card">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                                        <!-- 文件缺失卡整体降透明度（视觉降噪，状态本身由徽标+文字冗余表达） -->
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                <Setter Property="Opacity" Value="0.65"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <!-- 卡片主体：单击=打开项目（⋯按钮为独立兄弟元素，避免点击命中冲突） -->
+                                    <Border x:Name="CardBody" Background="Transparent" Padding="16,14"
+                                            Cursor="Hand">
+                                        <Border.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick" Command="{Binding OpenSelfCommand}"/>
+                                        </Border.InputBindings>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/> <!-- 项目名 + 徽标行 -->
+                                                <RowDefinition Height="Auto"/> <!-- 库路径 -->
+                                                <RowDefinition Height="Auto"/> <!-- 字数/章节统计区 -->
+                                                <RowDefinition Height="Auto"/> <!-- 创作进度区 -->
+                                                <RowDefinition Height="Auto"/> <!-- 最近打开时间 -->
+                                            </Grid.RowDefinitions>
+
+                                            <!-- 行 0：项目名（大字）+ 当前/缺失徽标 -->
+                                            <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource MoPageTitleText}"
+                                                           TextTrimming="CharacterEllipsis" MaxWidth="240"
+                                                           VerticalAlignment="Center"/>
+                                                <!-- 当前项目徽标：选中底 + 强调文字（状态必配文字，UX/02 §15） -->
+                                                <Border Background="{StaticResource SelectedBgBrush}"
+                                                        CornerRadius="{StaticResource RadiusControl}"
+                                                        Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsCurrentProject, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="当前" FontSize="{StaticResource FontSizeCaption}"
+                                                               Foreground="{StaticResource TextAccentBrush}"/>
+                                                </Border>
+                                                <!-- 文件缺失徽标：danger-bg 底 + error 文字 -->
+                                                <Border Background="{StaticResource DangerBgBrush}"
+                                                        CornerRadius="{StaticResource RadiusControl}"
+                                                        Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsMissing, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="{Binding StateText}"
+                                                               FontSize="{StaticResource FontSizeCaption}"
+                                                               Foreground="{StaticResource ErrorBrush}"/>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <!-- 行 1：库路径（次级文字，超长省略） -->
+                                            <TextBlock Grid.Row="1" Text="{Binding DbPath}" Style="{StaticResource MoSecondaryText}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+
+                                            <!-- 行 2：字数/章节统计（仅本会话打开过的项目有真实统计；其余显示"打开后统计"占位） -->
+                                            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0"
+                                                        Visibility="{Binding HasCardStats, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <TextBlock Text="总字数" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                    <TextBlock Text="{Binding CardWordsText}" Style="{StaticResource CardStatValue}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <StackPanel Margin="28,0,0,0">
+                                                    <TextBlock Text="章节数" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                    <TextBlock Text="{Binding CardChaptersText}" Style="{StaticResource CardStatValue}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock Grid.Row="2" Text="打开项目后统计字数与进度"
+                                                       Style="{StaticResource MoSecondaryText}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,12,0,0"
+                                                       Visibility="{Binding HasCardStats, Converter={StaticResource InverseBoolToVis}}"/>
+
+                                            <!-- 行 3：创作进度（细进度条，已完成/总章节数；仅真实统计可渲染，无假进度） -->
+                                            <StackPanel Grid.Row="3" Margin="0,12,0,0"
+                                                        Visibility="{Binding HasCardStats, Converter={StaticResource BoolToVis}}">
+                                                <DockPanel LastChildFill="False">
+                                                    <TextBlock Text="创作进度" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CardProgressText}"
+                                                               Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextAccentBrush}"/>
+                                                </DockPanel>
+                                                <ProgressBar Value="{Binding CardProgressPercent, Mode=OneWay}" Maximum="100"
+                                                             Height="4" Margin="0,6,0,0"
+                                                             Template="{StaticResource SlimProgressBarTemplate}"/>
+                                            </StackPanel>
+
+                                            <!-- 行 4：最近打开时间 -->
+                                            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,12,0,0">
+                                                <TextBlock Text="最近打开" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding LastOpenedText}" Style="{StaticResource MoCaptionText}"
+                                                           FontFamily="{StaticResource FontMono}"
+                                                           Foreground="{StaticResource TextSecondaryStrongBrush}" Margin="6,0,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 右上角 ⋯ 菜单按钮：独立于卡片主体（点击不触发打开）；菜单经 code-behind 左键展开 -->
+                                    <Button x:Name="MoreButton" Content="⋯"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                                            FontSize="{StaticResource FontSizeSection}" FontWeight="SemiBold"
+                                            ToolTip="项目操作菜单"
+                                            Click="CardMenuButton_Click">
+                                        <!-- 菜单挂 ⋯ 按钮：DataContext 经按钮继承链解析到卡片行 VM -->
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <!-- 打开项目：文件缺失时由 VM 给出诚实提示 -->
+                                                <MenuItem Header="打开项目" Command="{Binding OpenSelfCommand}"/>
+                                                <!-- 删除项目：输入项目名模态确认（危险操作矩阵，Architecture/06 §5） -->
+                                                <MenuItem Header="删除项目…" Command="{Binding DeleteSelfCommand}"/>
+                                                <!-- 从列表移除：普通确认 → RemoveRecentAsync（仅清理登记，不删数据） -->
+                                                <MenuItem Header="从列表移除" Command="{Binding RemoveSelfCommand}"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <!-- 卡片主体悬停：hover-overlay 底（不改文字色，无位移，UX/02 §4） -->
+                                <Trigger SourceName="CardBody" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="CardBody" Property="Background" Value="{StaticResource HoverOverlayBrush}"/>
+                                </Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>
