@@ -1,0 +1,170 @@
+/**
+ * 设计令牌（茶间 v1.0.0 · 源自墨境 AD-077 结构，全面重上色）
+ * 视觉基调：水墨色为主、石墨烯色调——淡雅宁静。
+ * 浅色 = 淡冷灰纸面 + 石墨墨字 + 石墨蓝灰强调；深色 = 石墨烯深灰 + 铅灰亮字。
+ * 所有组件样式只允许引用这里的 CSS Variables，禁止硬编码色值。
+ */
+:root {
+  /* ===== 颜色：背景层（冷灰纸面） ===== */
+  --color-bg: #EDEEF0;          /* 应用主背景（淡雅冷灰） */
+  --color-bg-content: #F4F5F6;  /* 内容区背景（更亮） */
+  --color-bg-paper: #F0F1F3;    /* 纸张背景（编辑器稿纸质感） */
+  --color-bg-panel: #E3E5E8;    /* 面板背景（侧栏、目录、卡片底） */
+
+  /* ===== 颜色：文字（石墨墨） ===== */
+  --color-ink: #22252A;         /* 主文字：石墨黑 */
+  --color-ink-secondary: #6E747D; /* 次级文字：铅灰 */
+
+  /* ===== 颜色：边框与分隔 ===== */
+  --color-border: #C8CCD2;      /* 常规边框 */
+  --color-divider: rgba(34, 37, 42, 0.08); /* 极浅内部分隔线 */
+
+  /* ===== 颜色：强调（石墨蓝灰） ===== */
+  --color-accent: #55606C;      /* 强调（选中态、链接、进度条） */
+  --color-accent-hover: #48525D; /* 强调悬停（加深一档） */
+  --color-nav: #2C323A;         /* 左侧导航石墨深底 */
+  --color-nav-hover: #38404A;   /* 导航悬停 */
+  --color-success: #5E7265;     /* 成功（灰绿，降饱和） */
+  --color-warning: #9C8268;     /* 警告（灰赭） */
+  --color-error: #A0524D;       /* 错误（砖红，降饱和） */
+
+  /* 批注状态点缀色（同步降饱和） */
+  --color-annotation-important: #9C8268;
+  --color-annotation-thinking: #6B7E96;
+  --color-annotation-done: #5E7265;
+
+  /* ===== 颜色：语义柔和变体（组件里半透明变体一律引用这里，禁止手写 rgba） ===== */
+  --color-accent-tint: rgba(85, 96, 108, 0.08);        /* 极浅强调底（中心卡、词条命中底） */
+  --color-accent-soft: rgba(85, 96, 108, 0.14);        /* 选中胶囊/标签/行高亮底 */
+  --color-accent-soft-strong: rgba(85, 96, 108, 0.22); /* 徽标/图节点底（再深一档） */
+  --color-accent-highlight: rgba(85, 96, 108, 0.28);   /* 搜索命中词高亮底 */
+  --color-success-soft: rgba(94, 114, 101, 0.14);      /* 成功提示/徽标底 */
+  --color-warning-soft: rgba(156, 130, 104, 0.14);     /* 警告提示/徽标底 */
+  --color-warning-soft-strong: rgba(156, 130, 104, 0.24); /* 提及命中底（再深一档） */
+  --color-error-wash: rgba(160, 82, 77, 0.08);         /* 极浅错误底（错误提示框） */
+  --color-error-soft: rgba(160, 82, 77, 0.12);         /* 错误提示/徽标底 */
+  --color-error-soft-strong: rgba(160, 82, 77, 0.16);  /* 危险徽标底（再深一档） */
+  --overlay-scrim: rgba(34, 37, 42, 0.4);              /* 弹窗遮罩（统一浓度） */
+
+  /* 侧栏（石墨深底恒不随主题翻转）上的文字与分隔线 */
+  --color-nav-ink: rgba(240, 242, 244, 0.82);   /* 导航项常规文字 */
+  --color-nav-ink-strong: #F0F2F4;              /* 导航项悬停文字 */
+  --color-nav-ink-bright: #FFFFFF;              /* 导航项选中文字 */
+  --color-nav-divider: rgba(240, 242, 244, 0.18); /* 侧栏底部分隔线 */
+
+  /* 强调色之上的前景（选中块/主按钮文字）：浅色用白，深色用石墨黑保证对比度 */
+  --color-on-accent: #FFFFFF;
+
+  /* 实心按钮（石墨/错误红底，两主题底色都足够深）之上的文字：恒白 */
+  --color-on-solid: #FFFFFF;
+
+  /* ===== 字体 ===== */
+  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-serif: "Source Han Serif SC", "Noto Serif SC", "思源宋体",
+    "Songti SC", "SimSun", serif;
+
+  /* ===== 字号 ===== */
+  --font-size-sm: 14px;   /* 辅助信息、状态栏 */
+  --font-size-base: 16px; /* 常规 UI 文字 */
+  --font-size-lg: 18px;   /* 面板标题 */
+  --font-size-xl: 20px;   /* 页面标题 */
+  --font-size-2xl: 24px;  /* 统计卡大数值 */
+
+  /* 正文编辑器行高（稿纸排版用） */
+  --line-height-body: 1.9;
+
+  /* ===== 间距 ===== */
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  /* ===== 圆角 ===== */
+  --radius-sm: 4px;    /* 输入框、标签 */
+  --radius-md: 8px;    /* 卡片、按钮 */
+  --radius-lg: 12px;   /* 大面板、弹窗 */
+  --radius-full: 999px; /* 圆点、胶囊 */
+
+  /* ===== 阴影 ===== */
+  --shadow-sm: 0 1px 2px rgba(34, 37, 42, 0.06);
+  --shadow-md: 0 2px 8px rgba(34, 37, 42, 0.10);
+  --shadow-lg: 0 8px 24px rgba(34, 37, 42, 0.14);
+
+  /* ===== 动画时长 ===== */
+  --duration-fast: 120ms;  /* 悬停、按压反馈 */
+  --duration-base: 200ms;  /* 折叠展开、面板切换 */
+  --duration-slow: 320ms;  /* 弹窗、路由过渡 */
+
+  /* 缓动曲线：统一用先快后慢，避免机械感 */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* v1.0.15 按压反馈（ui-moments 技法：45ms 快出 + 微下压，比单纯换色更「实」） */
+  --duration-press: 45ms;
+  --ease-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* =====================================================================================
+ * 深色主题令牌（石墨烯）：挂载方式 = html 根节点 .theme-dark 类
+ * 石墨烯深灰底 + 铅灰亮字；浅色令牌保持 :root 默认。
+ * 全部组件因只引用 CSS Variables 而自动切换，无需逐页适配。
+ * ===================================================================================== */
+:root.theme-dark {
+  /* ===== 背景：石墨烯深灰 ===== */
+  --color-bg: #17191D;          /* 应用主背景（石墨黑） */
+  --color-bg-content: #1E2126;  /* 内容区背景 */
+  --color-bg-paper: #1B1E22;    /* 纸张背景（编辑器稿纸质感） */
+  --color-bg-panel: #24272D;    /* 面板背景（侧栏、目录、卡片底） */
+
+  /* ===== 文字：铅灰亮字 ===== */
+  --color-ink: #D3D6DB;
+  --color-ink-secondary: #8B919A;
+
+  /* ===== 边框与分隔 ===== */
+  --color-border: #343941;
+  --color-divider: rgba(211, 214, 219, 0.08);
+
+  /* ===== 强调：石墨蓝灰提亮一档保证对比度 ===== */
+  --color-accent: #8B98A6;
+  --color-accent-hover: #9AA6B3;
+  --color-nav: #101215;
+  --color-nav-hover: #1B1F24;
+  --color-success: #7E9C89;
+  --color-warning: #B39A76;
+  --color-error: #C06862;
+
+  /* 批注状态点缀色（同步提亮） */
+  --color-annotation-important: #B39A76;
+  --color-annotation-thinking: #7C92B0;
+  --color-annotation-done: #7E9C89;
+
+  /* ===== 颜色：语义柔和变体（与浅色一一对应；深底上提亮一档保证对比度） ===== */
+  --color-accent-tint: rgba(139, 152, 166, 0.10);
+  --color-accent-soft: rgba(139, 152, 166, 0.18);
+  --color-accent-soft-strong: rgba(139, 152, 166, 0.26);
+  --color-accent-highlight: rgba(139, 152, 166, 0.32);
+  --color-success-soft: rgba(126, 156, 137, 0.18);
+  --color-warning-soft: rgba(179, 154, 118, 0.18);
+  --color-warning-soft-strong: rgba(179, 154, 118, 0.28);
+  --color-error-wash: rgba(192, 104, 98, 0.10);
+  --color-error-soft: rgba(192, 104, 98, 0.16);
+  --color-error-soft-strong: rgba(192, 104, 98, 0.22);
+  --overlay-scrim: rgba(0, 0, 0, 0.55);
+
+  /* 侧栏（深色下石墨更深）文字与分隔线 */
+  --color-nav-ink: rgba(226, 229, 233, 0.78);
+  --color-nav-ink-strong: #E2E5E9;
+  --color-nav-ink-bright: #FFFFFF;
+  --color-nav-divider: rgba(226, 229, 233, 0.14);
+
+  /* 深色强调 #8B98A6 偏亮，其上前景改用石墨黑保证可读 */
+  --color-on-accent: #17191D;
+
+  /* 实心按钮之上的文字：恒白 */
+  --color-on-solid: #FFFFFF;
+
+  /* ===== 阴影：深底上减弱扩散、降低不透明度 ===== */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.44);
+}

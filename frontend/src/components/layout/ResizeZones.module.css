@@ -1,0 +1,72 @@
+/* 窗口边缘缩放热区（v1.0.13）：不可见、固定顶层，只提供光标形状与拖拽起点 */
+.zone {
+  position: fixed;
+  z-index: 2147483000; /* 顶层：压过一切页面元素（含顶栏/弹层），确保边缘总能起缩 */
+  -webkit-user-select: none;
+  user-select: none;
+  app-region: no-drag; /* v1.0.13：边缘热区必须为客户端区——否则顶栏 app-region 把顶部条变成原生拖动 */
+}
+
+.zoneTop {
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.zoneBottom {
+  bottom: 0;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.zoneLeft {
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.zoneRight {
+  right: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.zoneTl {
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+.zoneTr {
+  right: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.zoneBl {
+  left: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.zoneBr {
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}

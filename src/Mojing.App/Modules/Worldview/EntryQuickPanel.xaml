@@ -1,0 +1,143 @@
+<UserControl x:Class="Mojing.App.Modules.Worldview.EntryQuickPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv="clr-namespace:Mojing.App.Modules.Worldview">
+    <!-- 写作台右面板"人物"页签（Agent06 M4；Modules/04 §8.2 入口 B）：
+         词条速查（输入即搜 + 字段前三项卡）+ 当前章待确认提及（确认/忽略） -->
+    <UserControl.Resources>
+        <wv:EntryTypeTextConverter x:Key="QuickTypeText"/>
+    </UserControl.Resources>
+    <DockPanel>
+        <!-- 面板头：标题计数 + 刷新 -->
+        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="刷新" Style="{StaticResource MoTextButtonStyle}" Padding="6,0"
+                        Command="{Binding RefreshPanelCommand}"/>
+                <TextBlock Text="人物 · 词条速查" Style="{StaticResource MoSectionTitleText}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <!-- 当前章上下文说明 -->
+        <TextBlock DockPanel.Dock="Top" Text="{Binding ChapterHintText}" Style="{StaticResource MoCaptionText}"
+                   Margin="10,6,10,0" TextWrapping="Wrap"/>
+
+        <!-- ======== 区1 词条速查：搜索 + 结果 + 速查卡 ======== -->
+        <Grid DockPanel.Dock="Top" Margin="10,8,10,4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>  <!-- 搜索框 -->
+                <RowDefinition Height="Auto"/>  <!-- 结果列表（限高） -->
+                <RowDefinition Height="Auto"/>  <!-- 速查卡 -->
+            </Grid.RowDefinitions>
+
+            <Grid>
+                <TextBox Style="{StaticResource MoInputTextBoxStyle}"
+                         Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="entry_fts + 名称/别名 LIKE（300ms 防抖）；点击结果查看速查卡"/>
+                <!-- 占位提示（v0.6.4 视觉统一：与素材/全局搜索页同款空值占位；命中穿透关闭） -->
+                <TextBlock Text="搜索词条（人物/地点/组织/物品/事件/概念）…" Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="{StaticResource FontSizeSecondary}" Margin="9,0,0,0"
+                           VerticalAlignment="Center" IsHitTestVisible="False"
+                           Visibility="{Binding QuickSearchText, Converter={StaticResource StringEmptyToVis}}"/>
+            </Grid>
+
+            <ListBox Grid.Row="1" ItemsSource="{Binding QuickResults}" SelectedItem="{Binding SelectedQuickEntry}"
+                     MaxHeight="140" Background="Transparent" BorderThickness="0,1,0,0" Padding="0,2"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ItemContainerStyle="{StaticResource MoListBoxItemStyle}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                <Border CornerRadius="{StaticResource RadiusControl}" Padding="5,1" Margin="6,0,0,0"
+                                        Background="{StaticResource SelectedBgBrush}">
+                                    <TextBlock Text="{Binding Type, Converter={StaticResource QuickTypeText}}"
+                                               FontSize="{StaticResource FontSizeCaption}"
+                                               Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Summary}" Style="{StaticResource MoCaptionText}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- 速查卡（字段前三项 + 关联计数；打开详情入口） -->
+            <Border Grid.Row="2" Background="{StaticResource BgPanelBrush}" CornerRadius="{StaticResource RadiusControl}"
+                    Padding="8,6" Margin="0,6,0,0"
+                    Visibility="{Binding SelectedQuickEntry, Converter={StaticResource NullToCollapsed}}">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding QuickFields}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,1">
+                                    <TextBlock Text="{Binding Key}" Style="{StaticResource MoCaptionText}" Width="36" VerticalAlignment="Top"/>
+                                    <TextBlock Text="{Binding Value}" FontSize="{StaticResource FontSizeSecondary}"
+                                               Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" MaxWidth="200"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="打开详情" Style="{StaticResource MoTextButtonStyle}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                            Command="{Binding OpenInWorldviewCommand}" ToolTip="跳转设定库并打开该词条详情"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Grid.Row="1" Text="输入关键词搜索词条（人物/地点/组织/物品/事件/概念）。"
+                       Style="{StaticResource MoCaptionText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                       Visibility="{Binding HasNoQuickResults, Converter={StaticResource BoolToVis}}"/>
+        </Grid>
+
+        <!-- ======== 区2 当前章待确认提及：候选列表 + 确认/忽略 ======== -->
+        <Grid Margin="10,4,10,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/> <!-- 分区标题 -->
+                <RowDefinition Height="*"/>    <!-- 候选列表 -->
+            </Grid.RowDefinitions>
+            <TextBlock Text="{Binding ChapterConfirmedCount, StringFormat=待确认提及（已确认本章 {0} 次）}"
+                       Style="{StaticResource MoSecondaryText}" FontWeight="SemiBold" Margin="0,2,0,4"/>
+            <ListBox Grid.Row="1" ItemsSource="{Binding ChapterCandidates}"
+                     Background="Transparent" BorderThickness="0" Padding="0,2"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource BgPanelBrush}" CornerRadius="{StaticResource RadiusControl}"
+                                Padding="8,6" Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock Text="{Binding MatchedText, StringFormat=命中「{0}」}" FontWeight="SemiBold"
+                                           FontSize="{StaticResource FontSizeSecondary}"/>
+                                <TextBlock Text="{Binding ContextText}" Style="{StaticResource MoCaptionText}"
+                                           TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                    <Button Content="确认" Style="{StaticResource MoPrimaryButtonStyle}" Padding="12,0"
+                                            Command="{Binding DataContext.ConfirmCandidateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="忽略" Style="{StaticResource MoSecondaryButtonStyle}" Padding="12,0" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.IgnoreCandidateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="1" Text="本章暂无待确认候选——保存正文后扫描结果会出现在这里（也可在词条详情页确认）。"
+                       Style="{StaticResource MoCaptionText}" TextWrapping="Wrap"
+                       Visibility="{Binding HasNoChapterCandidates, Converter={StaticResource BoolToVis}}"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

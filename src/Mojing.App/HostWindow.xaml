@@ -1,0 +1,284 @@
+<Window x:Class="Mojing.App.HostWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="茶间"
+        Icon="/Assets/app.ico"
+        Width="1280" Height="800" MinWidth="1024" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        PreviewKeyDown="OnHostPreviewKeyDown"
+        ResizeMode="CanResize">
+    <!--
+      字体渲染专项·渲染四件套（与 MainWindow.xaml 同规格；属性沿视觉树继承到全部子级，保持不回退）：
+      v0.4.0 的修复当时只打在 MainWindow.xaml 上，而 v0.6.0 起默认主窗是本窗口（App.xaml.cs DI 组装），
+      导致写作台原生层（导航条/工具栏/章节树等 chrome 文字）回退 Ideal 模式，在 124%（DPI=119）
+      非整数缩放下亚像素插值发虚。四件套含义：
+        1) TextFormattingMode="Display" —— 按物理像素对齐字形，规避 Ideal 模式非整数缩放模糊主因；
+        2) TextRenderingMode="ClearType" —— 显式指定，防默认 Auto 按字体能力降级为灰阶；
+        3) UseLayoutRounding="True" —— 布局取整，把非整数缩放产生的 0.5~0.8px 小数坐标吸附到物理像素；
+        4) SnapsToDevicePixels="True" —— 设备像素对齐，消除 1px 边线与文字基线的重采样发虚。
+    -->
+    <!--
+      v0.6.4 整体性重构：原生写作台层不再使用"面包屑导览条"，而是复刻 React 壳的应用外壳
+      （56px 顶栏：品牌 + 项目切换下拉 + 全局搜索 + 数据管理/设置；左侧墨绿导航与 React 侧栏同构；
+      内容区 = WritingDeskView 三栏）。目标：写作台与其他页面观感、入口、切换方式完全一致，
+      项目切换在写作台内直接完成（不必跳工作台）。
+    -->
+    <Window.Resources>
+        <!-- 原生侧栏导航按钮：墨绿底浅字；悬停提亮；选中 = 选中底色（与 React 侧栏同色令牌） -->
+        <Style x:Key="NativeNavButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Foreground" Value="{StaticResource ChromeTextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBase}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}">
+                            <Grid>
+                                <Border x:Name="Hover" Background="{StaticResource NavHoverBgBrush}"
+                                        CornerRadius="{StaticResource RadiusControl}" Opacity="0" IsHitTestVisible="False"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="0.6"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 当前页（写作台）：导航选中底 -->
+        <Style x:Key="NativeNavActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource NativeNavButtonStyle}">
+            <Setter Property="Background" Value="{StaticResource NavSelectedBgBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <!-- 原生顶栏搜索框：与 React 搜索框同构（左对齐图标+占位文本，悬停描边加深） -->
+        <Style x:Key="NativeSearchButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Background" Value="{StaticResource BgAppBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusControl}">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DividerHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- v1.0.13：环层按边取色（视觉无缝，消除白框）。
+         7px 环是 WM_NCHITTEST 边缘缩放必需的 WPF 像素区（WebView2 不能覆盖），此前露窗口底色呈白框；
+         现按相邻界面配色：左=侧栏石墨 #2C323A、顶=顶栏/右=内容/底=状态栏浅色 #F4F5F6。
+         左侧石墨段仅覆盖侧栏旁（顶栏高 56 + 环 7 = 上 63 DIP 起），状态栏上方 39 DIP 收止；
+         顶栏旁/状态栏旁的左环段 + 顶/右/底环 = 浅色（与顶栏/状态栏连续）。
+         配方本体（WS_THICKFRAME 注入 + WM_NCCALCSIZE 返 0）见 HostWindow.xaml.cs。 -->
+    <Grid x:Name="RootGrid">
+
+        <!--
+          第 1 层（底层 z 序）：WebView2 承载 React 前端。
+          内容与安全策略由 Bridge/BridgeHost 初始化（app.local 虚拟主机映射 / WebMessage 回路 / 导航管控）；
+          启动时映射 frontend/dist（存在即映射，不存在走占位页兜底）。默认可见（React 起始路由 = 工作台）。
+        -->
+        <wv2:WebView2 x:Name="WebViewer"
+                      DefaultBackgroundColor="#F5F2EB" />
+
+        <!--
+          第 2 层（顶层 z 序）：WPF 原生写作台层（应用外壳 + WritingDeskView）。
+          Content 由 HostWindow.xaml.cs 注入 DI 单例 WritingDeskView（DataContext = WritingDeskViewModel 单例）；
+          沉浸模式 Popup 覆盖整窗（WritingDeskView 内部 Popup 属顶层窗口 HWND，不受 airspace 限制）。
+          不透明背景：切到本层时 WebView2 已 Collapsed，此处底色仅作视觉兜底（防短暂白闪）。
+        -->
+        <Border x:Name="WpfNativeLayer"
+                Background="{StaticResource BgContentBrush}"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="56"/>   <!-- 应用顶栏（与 React 同构） -->
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- ======== 应用顶栏：品牌 + 项目切换下拉 + 全局搜索 + 数据管理/设置 ======== -->
+                <Border Grid.Row="0" Background="{StaticResource BgContentBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="True" Margin="16,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="数据管理" Tag="/data-management" Style="{StaticResource MoTextButtonStyle}"
+                                    Padding="8,0" Click="OnNativeNavClick"/>
+                            <Button Content="设置" Tag="/settings" Style="{StaticResource MoTextButtonStyle}"
+                                    Margin="10,0,0,0" Padding="8,0" Click="OnNativeNavClick"/>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="茶间" FontWeight="SemiBold" FontSize="15"
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            <!-- 项目切换下拉：与 React 顶栏同款行为（写作台内直接切换，不跳页） -->
+                            <Button x:Name="ProjectSwitchButton" Style="{StaticResource MoSecondaryButtonStyle}"
+                                    Height="30" Padding="10,0" Margin="16,0,0,0" Cursor="Hand"
+                                    Click="OnProjectSwitchClick" ToolTip="切换项目（最近项目列表）">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding CurrentProjectName}" MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="▼" Margin="7,1,0,0" FontSize="8" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <!-- 全局搜索入口（与 React 顶栏搜索框同位置同外观；点击切全局搜索页） -->
+                        <Button Style="{StaticResource NativeSearchButtonStyle}" Margin="24,0"
+                                HorizontalAlignment="Stretch" MaxWidth="560"
+                                Cursor="Hand" Click="OnNativeSearchClick" ToolTip="打开全局搜索">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⌕" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="搜索项目、章节、人物、设定…" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                    </DockPanel>
+                </Border>
+
+                <!-- ======== 侧栏（与 React 侧栏同构：同一组入口 + 当前页选中） ======== -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="{StaticResource BgNavBrush}">
+                        <DockPanel Margin="8,10">
+                            <StackPanel DockPanel.Dock="Bottom">
+                                <Border Height="1" Background="{StaticResource ChromeTextSecondaryBrush}" Opacity="0.28" Margin="6,8"/>
+                                <Button Content="数据管理" Tag="/data-management" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="全局搜索" Tag="/global-search" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="软件设置" Tag="/settings" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <Button Content="工作台" Tag="/workbench" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="写作台" Style="{StaticResource NativeNavActiveButtonStyle}" ToolTip="当前页面"/>
+                                <Button Content="批注" Tag="/annotations" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="素材参考" Tag="/materials" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="设定库" Tag="/worldbuilding" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="关系图" Tag="/relation-graph" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="时间线" Tag="/timeline" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="剧情规划" Tag="/plot-planning" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                                <Button Content="统计与进度" Tag="/statistics" Style="{StaticResource NativeNavButtonStyle}" Click="OnNativeNavClick"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <ContentControl x:Name="WritingDeskHost"
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    Focusable="False" />
+                </Grid>
+
+                <!-- 原生层 Toast（v0.6.4 反馈修正）：此前 _shell.ShowToast 只在 legacy MainWindow 渲染，
+                     混合宿主下删除/回收站/导出等操作的成功与错误提示全部不可见（按钮看似"没反应"）→ 统一在此呈现。
+                     DataContext 由构造期回填 MainWindowViewModel（见 HostWindow.xaml.cs）。 -->
+                <Border x:Name="ToastHost" Grid.Row="1"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,20,20" Padding="12,8" MaxWidth="460"
+                        Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusContainer}" Effect="{StaticResource ShadowLevel1Effect}"
+                        Visibility="{Binding ToastVisible, Converter={StaticResource BoolToVis}}"
+                        IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="3" CornerRadius="1.5" Background="{Binding ToastBrush}" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSecondary}"
+                                   Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!--
+          第 3 层（最顶层 z 序）：内嵌浏览器侧栏（v0.7.8，学习自 ZCode 侧栏浏览器）。
+          独立 WebView2（独立 HWND，无 airspace 冲突），右侧 520px 覆盖在 React 层之上；
+          默认 Collapsed，经桥接 App.BrowserToggle 开关。导航过滤仅放行 http/https。
+        -->
+        <Border x:Name="BrowserSidebar"
+                Visibility="Collapsed"
+                HorizontalAlignment="Right" Width="520"
+                Background="{StaticResource BgContentBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="42"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <!-- v0.7.9 Via 式极简工具条：纯图标按钮 + 单圆角地址/搜索框（回车即打开，无「前往」按钮） -->
+                <Border Grid.Row="0" Background="{StaticResource BgAppBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+                    <Grid Margin="6,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="←" Width="28" Height="28" Background="Transparent" BorderThickness="0"
+                                FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Click="OnBrowserBack" ToolTip="后退"/>
+                        <Button Grid.Column="1" Content="→" Width="28" Height="28" Background="Transparent" BorderThickness="0"
+                                FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Click="OnBrowserForward" ToolTip="前进"/>
+                        <Button Grid.Column="2" Content="↻" Width="28" Height="28" Background="Transparent" BorderThickness="0"
+                                FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Click="OnBrowserRefresh" ToolTip="刷新"/>
+                        <Border Grid.Column="3" Height="30" Margin="6,0" CornerRadius="15"
+                                Background="{StaticResource BgContentBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1">
+                            <Grid>
+                                <TextBox x:Name="BrowserAddressBox" Height="28" Padding="12,0" VerticalContentAlignment="Center"
+                                         Background="Transparent" BorderThickness="0"
+                                         FontSize="{StaticResource FontSizeSecondary}" KeyDown="OnBrowserAddressKeyDown"/>
+                                <TextBlock Text="输入网址或搜索，回车打开" Margin="13,0,0,0" VerticalAlignment="Center"
+                                           FontSize="{StaticResource FontSizeSecondary}"
+                                           Foreground="{StaticResource TextSecondaryBrush}" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=BrowserAddressBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                        <Button Grid.Column="4" Content="✕" Width="28" Height="28" Background="Transparent" BorderThickness="0"
+                                FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Click="OnBrowserClose" ToolTip="关闭侧栏"/>
+                    </Grid>
+                </Border>
+                <wv2:WebView2 x:Name="BrowserWebView" Grid.Row="1" DefaultBackgroundColor="#FAF8F3"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

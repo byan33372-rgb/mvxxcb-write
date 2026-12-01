@@ -1,0 +1,236 @@
+<UserControl x:Class="Mojing.App.Modules.Worldview.WorldviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv="clr-namespace:Mojing.App.Modules.Worldview">
+    <!-- 设定库页（一级导航 #5，Agent06 M4）：页内三页签=词条列表 / 关系图 / 一致性检查（Modules/04 全量） -->
+    <UserControl.Resources>
+        <!-- 模块级转换器：画刷资源键 → 画刷；类型值 → 中文（本页类型徽标/级别色点共用） -->
+        <wv:BrushKeyToBrushConverter x:Key="BrushKey"/>
+        <wv:EntryTypeTextConverter x:Key="TypeText"/>
+
+        <!-- 页内主页签按钮样式（视觉统一 pass）：未选中 = 次按钮规格；选中 = 主操作色底 + 浮起层色文字
+             （AD-071"选中态用主操作色"），选中判定经页 VM PageTab 与 EqualToVis 转换后比较（纯 XAML，无 VM 改动）。
+             悬停层 Tag 同步换成 AccentHoverBrush，避免主操作色底上再叠通用黑系悬停层。 -->
+        <Style x:Key="MoPageSegmentButtonStyle" TargetType="Button" BasedOn="{StaticResource MoSecondaryButtonStyle}">
+            <Setter Property="Padding" Value="14,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=0}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource ButtonTextOnAccentBrush}"/>
+                    <Setter Property="Tag" Value="{StaticResource AccentHoverBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=1}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource ButtonTextOnAccentBrush}"/>
+                    <Setter Property="Tag" Value="{StaticResource AccentHoverBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=2}" Value="Visible">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource ButtonTextOnAccentBrush}"/>
+                    <Setter Property="Tag" Value="{StaticResource AccentHoverBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 未打开项目引导态（AD-044 初始态：引导去工作台，不呈现空业务区） -->
+        <Border Background="{StaticResource BgPanelBrush}" Padding="40"
+                Visibility="{Binding HasProject, Converter={StaticResource InverseBoolToVis}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                <TextBlock Text="设定库" Style="{StaticResource MoPageTitleText}" HorizontalAlignment="Center"/>
+                <TextBlock Text="六类词条与关系图管理：先在工作台打开项目，再回来搭建设定。"
+                           Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" Margin="0,12,0,16" TextAlignment="Center"/>
+                <Button Content="去工作台打开项目" Style="{StaticResource MoPrimaryButtonStyle}"
+                        HorizontalAlignment="Center" Command="{Binding GoWorkbenchCommand}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 主内容：页签条 + 页签主体 -->
+        <Grid Visibility="{Binding HasProject, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 页签条：词条列表 / 关系图 / 一致性检查（选中页签 = 主操作色底，视觉统一 pass） -->
+            <Border Grid.Row="0" Background="{StaticResource BgPanelBrush}"
+                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="词条列表" Style="{StaticResource MoPageSegmentButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding SwitchPageTabCommand}" CommandParameter="0"/>
+                    <Button Content="关系图" Style="{StaticResource MoPageSegmentButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding SwitchPageTabCommand}" CommandParameter="1"
+                            ToolTip="EntryRelation 只读投影：力导向 Canvas 图（Modules/05）"/>
+                    <Button Content="一致性检查" Style="{StaticResource MoPageSegmentButtonStyle}"
+                            Command="{Binding SwitchPageTabCommand}" CommandParameter="2"
+                            ToolTip="全量检查 R01~R11（只读发现，不自动修复）"/>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row="1">
+                <!-- ============ 页签 0：词条列表（分类导航 | 列表 | 详情） ============ -->
+                <Grid Visibility="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=0}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="170"/>  <!-- 左：分类导航栏 -->
+                        <ColumnDefinition Width="330"/>  <!-- 中：检索 + 列表 -->
+                        <ColumnDefinition Width="Auto"/> <!-- 分割线 -->
+                        <ColumnDefinition Width="*"/>    <!-- 右：词条详情 -->
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左侧分类导航（Modules/04 §4：全部/六类/收藏） -->
+                    <Border Grid.Column="0" Background="{StaticResource BgPanelBrush}"
+                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="分类" Style="{StaticResource MoSectionTitleText}" Margin="12,10,12,4"/>
+                            <ListBox ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
+                                     ItemContainerStyle="{StaticResource MoListBoxItemStyle}"
+                                     Background="Transparent" BorderThickness="0" Padding="6,0"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 中列：新建词条表单 + 搜索/排序 + 列表 -->
+                    <Grid Grid.Column="1" Margin="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>  <!-- 新建词条 -->
+                            <RowDefinition Height="Auto"/>  <!-- 搜索/排序 -->
+                            <RowDefinition Height="*"/>     <!-- 列表 -->
+                            <RowDefinition Height="Auto"/>  <!-- 加载更多 -->
+                        </Grid.RowDefinitions>
+
+                        <!-- 新建词条（先选类型 → 名称 → 创建：服务端自动插入模板字段，Modules/04 §4） -->
+                        <Border Grid.Row="0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="新建词条" Style="{StaticResource MoSectionTitleText}" Margin="0,0,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="86"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="类型" Style="{StaticResource MoSecondaryText}"
+                                               VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding NewEntryTypes}"
+                                              DisplayMemberPath="Text" SelectedItem="{Binding NewEntryType}"
+                                              Style="{StaticResource MoComboBoxStyle}" Margin="0,0,0,4"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="名称" Style="{StaticResource MoSecondaryText}"
+                                               VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource MoInputTextBoxStyle}"
+                                             Text="{Binding NewEntryName, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="0,0,0,4" KeyDown="OnNewEntryNameKeyDown"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="摘要" Style="{StaticResource MoSecondaryText}"
+                                               VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource MoInputTextBoxStyle}"
+                                             Text="{Binding NewEntrySummary, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="0,0,0,4"/>
+                                </Grid>
+                                <Button Content="创建词条" Style="{StaticResource MoPrimaryButtonStyle}" HorizontalAlignment="Left"
+                                        Margin="0,6,0,0" Command="{Binding CreateEntryCommand}"
+                                        ToolTip="同名词条允许并存；创建后自动插入该类型模板字段"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 搜索/排序/收藏置顶（Modules/04 §4 检索与排序） -->
+                        <Border Grid.Row="1" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Style="{StaticResource MoInputTextBoxStyle}"
+                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="entry_fts 全文 + 名称/别名 LIKE（300ms 防抖）"/>
+                                    <ComboBox Grid.Column="1" SelectedIndex="{Binding SortIndex}" Width="104" Margin="8,0,0,0"
+                                              Style="{StaticResource MoComboBoxStyle}" ToolTip="排序方式">
+                                        <ComboBoxItem Content="最近修改"/>
+                                        <ComboBoxItem Content="名称"/>
+                                        <ComboBoxItem Content="创建时间"/>
+                                        <ComboBoxItem Content="类型"/>
+                                    </ComboBox>
+                                </Grid>
+                                <CheckBox Content="收藏置顶" IsChecked="{Binding FavoriteFirst}" Margin="0,8,0,0"
+                                          Style="{StaticResource MoCheckBoxStyle}"
+                                          FontSize="{StaticResource FontSizeSecondary}" Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 词条列表（点击选中；双击/回车进详情；行内收藏星切换） -->
+                        <ListBox Grid.Row="2" x:Name="EntriesList" ItemsSource="{Binding Entries}"
+                                 Background="Transparent" BorderThickness="0" Padding="6,4"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 MouseDoubleClick="OnEntriesListDoubleClick"
+                                 KeyDown="OnEntriesListKeyDown">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <!-- 词条行（视觉统一 pass）：类型色点 + 名称 + 摘要一行截断；类型/更新时间收进行 ToolTip -->
+                            <Grid Margin="2,2"
+                                  ToolTipService.InitialShowDelay="300">
+                                <Grid.ToolTip>
+                                    <StackPanel MaxWidth="300">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding TypeText, StringFormat=类型：{0}}" Style="{StaticResource MoCaptionText}"/>
+                                        <TextBlock Text="{Binding UpdatedText, StringFormat=更新：{0}}" Style="{StaticResource MoCaptionText}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding SummaryText}" Style="{StaticResource MoCaptionText}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid.ToolTip>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>  <!-- 类型色点 -->
+                                    <ColumnDefinition Width="*"/>     <!-- 名称/摘要 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- 收藏星 -->
+                                </Grid.ColumnDefinitions>
+                                <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0"
+                                         Fill="{Binding TypeBrushKey, Converter={StaticResource BrushKey}}"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource MoSecondaryText}"
+                                               TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                </StackPanel>
+                                <!-- 行内收藏切换（AD-048；星标即按钮） -->
+                                <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Style="{StaticResource MoTextButtonStyle}"
+                                        Padding="4,0" FontSize="{StaticResource FontSizeSection}" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.ToggleFavoriteRowCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip="收藏/取消收藏（AD-048）"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- 加载更多 + 空态 -->
+                        <StackPanel Grid.Row="3" Margin="10,6">
+                            <Button Content="加载更多" Style="{StaticResource MoSecondaryButtonStyle}" HorizontalAlignment="Left"
+                                    Command="{Binding LoadMoreEntriesCommand}"
+                                    Visibility="{Binding HasMoreEntries, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="{Binding EntriesEmptyText}" Style="{StaticResource MoSecondaryText}"
+                                       TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Visibility="{Binding EntriesEmptyText, Converter={StaticResource StringNotEmptyToVis}}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Column="2" Width="1" Background="{StaticResource DividerBrush}"/>
+
+                    <!-- 右列：词条详情（VM → EntryDetailView 由主窗口隐式模板装配） -->
+                    <ContentControl Grid.Column="3" Content="{Binding CurrentDetail}"/>
+                </Grid>
+
+                <!-- ============ 页签 1：关系图（只读投影，Modules/05） ============ -->
+                <wv:RelationshipGraphView DataContext="{Binding Graph}"
+                                          Visibility="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=1}"/>
+
+                <!-- ============ 页签 2：一致性检查（只读发现，M10） ============ -->
+                <wv:ConsistencyPanel DataContext="{Binding ConsistencyPanel}"
+                                     Visibility="{Binding PageTab, Converter={StaticResource EqualToVis}, ConverterParameter=2}"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

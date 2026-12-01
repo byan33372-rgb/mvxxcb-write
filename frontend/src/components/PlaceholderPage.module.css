@@ -1,0 +1,56 @@
+/* 占位页样式：居中卡片式布局，暖纸面板质感 */
+.page {
+  max-width: 720px;
+  padding: var(--space-xl) var(--space-lg);
+  margin: 0 auto;
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.description {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+/* Bridge 等待提示条：警告色胶囊 */
+.bridgeNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.planned {
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-bg-panel);
+  border-radius: var(--radius-lg);
+}
+
+.plannedTitle {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+
+.plannedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  color: var(--color-ink-secondary);
+}
+
+.plannedList li::before {
+  content: '·';
+  margin-right: var(--space-xs);
+  color: var(--color-accent);
+  font-weight: 700;
+}

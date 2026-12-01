@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 软件图标（用户提供的 67 标识；由 scripts/Tools/Make-Icon.ps1 从源图导出 256px PNG） -->
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- CSP（AD-078）：禁外部资源；图片允许同源、data: 与本地词条附件虚拟主机 assets.local -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: https://assets.local; font-src 'self'; connect-src 'self'"
+    />
+    <title>茶间</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

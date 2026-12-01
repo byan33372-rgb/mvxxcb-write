@@ -1,0 +1,502 @@
+<UserControl x:Class="Mojing.App.Modules.Timeline.TimelineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Mojing.App.Modules.Timeline">
+    <!--
+        时间线页（一级导航 #6 真实页，Modules/06 全量）：
+        三视图切换（线性纪元带/事件列表/泳道分组）+ 过滤条 + 右侧行内编辑面板（新建浮层复用）；
+        待定区（key=0 哨兵）置灰置顶；模糊精度节点浅色色带；时间恒显示 story_time_raw 原文（AD-013）。
+    -->
+    <UserControl.Resources>
+        <!-- 视图切换按钮样式：选中 = accent 底白字，未选中 = 中性底 -->
+        <Style x:Key="ViewToggleStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource BgPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource ButtonTextOnAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- 顶部条：视图切换 + 纪元 + 新建 -->
+            <RowDefinition Height="Auto"/>  <!-- 过滤条 -->
+            <RowDefinition Height="*"/>     <!-- 主体：视图 + 编辑面板 -->
+        </Grid.RowDefinitions>
+
+        <!-- ============ 顶部条 ============ -->
+        <Border Grid.Row="0" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 三视图切换（Modules/06 §4：线性/列表/分组；IsChecked 由 code-behind 转发 VM） -->
+                    <RadioButton Content="线性时间轴" Style="{StaticResource ViewToggleStyle}" GroupName="tlView"
+                                 Checked="ViewRadio_Checked" Tag="0" IsChecked="True" IsEnabled="{Binding HasProject}"/>
+                    <RadioButton Content="事件列表" Style="{StaticResource ViewToggleStyle}" GroupName="tlView"
+                                 Checked="ViewRadio_Checked" Tag="1" IsEnabled="{Binding HasProject}"/>
+                    <RadioButton Content="分组泳道" Style="{StaticResource ViewToggleStyle}" GroupName="tlView"
+                                 Checked="ViewRadio_Checked" Tag="2" IsEnabled="{Binding HasProject}"/>
+                    <TextBlock Text="纪元" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="16,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding EraOptions}" SelectedItem="{Binding SelectedEra}" MinWidth="140"
+                              IsEnabled="{Binding HasProject}" DisplayMemberPath="Name"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+                    <Button Content="＋纪元" Style="{StaticResource MoTextButtonStyle}" Command="{Binding NewEraCommand}"
+                            ToolTip="新建纪元（虚构历法分组，只排序不校验）"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="刷新" Style="{StaticResource MoSecondaryButtonStyle}" Command="{Binding RefreshCommand}" Margin="0,0,8,0"/>
+                    <Button Content="＋新建事件" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding NewEventCommand}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ 过滤条（三视图共享，切换不丢过滤状态） ============ -->
+        <Border Grid.Row="1" Background="{StaticResource BgAppBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="故事线" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox ItemsSource="{Binding ArcOptions}" SelectedItem="{Binding SelectedArc}" MinWidth="130" IsEnabled="{Binding HasProject}" DisplayMemberPath="Name"
+                          Style="{StaticResource MoComboBoxStyle}"/>
+                <TextBlock Text="精度" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="16,0,6,0"/>
+                <ComboBox ItemsSource="{Binding PrecisionOptions}" SelectedItem="{Binding SelectedPrecision}" MinWidth="90"
+                          IsEnabled="{Binding HasProject}" DisplayMemberPath="Name"
+                          Style="{StaticResource MoComboBoxStyle}"/>
+                <CheckBox Content="仅看待定区" IsChecked="{Binding OnlyPending}" Margin="16,0,0,0"
+                          VerticalAlignment="Center" IsEnabled="{Binding HasProject}"
+                          Style="{StaticResource MoCheckBoxStyle}"
+                          ToolTip="key=0 未锚定事件（相对时间未锚定/原文无法识别），等待作者补全（AD-026）"/>
+                <TextBlock Text="{Binding FilterSummaryText}" Style="{StaticResource MoSecondaryText}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- ============ 主体 ============ -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ＝＝ 未打开项目引导态 ＝＝ -->
+            <Border Grid.Column="0" Visibility="{Binding HasProject, Converter={StaticResource InverseBoolToVis}}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480">
+                    <TextBlock Text="时间线" Style="{StaticResource MoPageTitleText}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="请先在工作台打开项目，再管理故事时间轴。" Style="{StaticResource MoSecondaryText}"
+                               HorizontalAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <Button Content="去工作台" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding GoWorkbenchCommand}"
+                            HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ＝＝ 视图主体（已打开项目） ＝＝ -->
+            <Grid Grid.Column="0" Visibility="{Binding HasProject, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/> <!-- 分组二级切换（仅分组视图） -->
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 分组视图二级切换：按故事线 / 按人物（Modules/06 §4 视图③；Checked 由 code-behind 转发） -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="12,8,12,0"
+                            Visibility="{Binding IsGroupModeVisible, Converter={StaticResource BoolToVis}}">
+                    <RadioButton Content="按故事线" Style="{StaticResource ViewToggleStyle}" GroupName="tlGroup" Margin="0"
+                                 Checked="GroupModeRadio_Checked" Tag="0" IsChecked="True"/>
+                    <RadioButton Content="按人物" Style="{StaticResource ViewToggleStyle}" GroupName="tlGroup" Margin="0"
+                                 Checked="GroupModeRadio_Checked" Tag="1"/>
+                </StackPanel>
+
+                <!-- ① 线性时间轴：待定区带置顶置灰 + 纪元分段带；事件节点横排按 key 升序 -->
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding IsLinearVisible, Converter={StaticResource BoolToVis}}" Padding="12,8">
+                    <ItemsControl ItemsSource="{Binding LinearLanes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <!-- 泳道行：左侧纪元/待定区标头 + 右侧事件节点横排（等距排布，虚构纪元不生成数字刻度） -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Border Width="120" VerticalAlignment="Stretch" Background="{StaticResource BgPanelBrush}"
+                                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusControl}"
+                                            Padding="8" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MoCaptionText}">
+                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextWarningBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding Events}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:TimelineEventRowVm}">
+                                                <!-- 事件卡片统一（视觉统一 pass）：左缘精度色带（精确=主操作色 / 模糊·仅排序·待定=警告色）+
+                                                     时间原文 + 精度徽标 + 标题 + 关联章 Chip（可点击跳正文）；170px 卡片；
+                                                     待定区置灰、模糊精度浅色色带（Modules/06 §3.2） -->
+                                                <Border Width="170" Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource RadiusControl}" Cursor="Hand"
+                                                        BorderThickness="1">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding MouseAction="LeftClick"
+                                                                      Command="{Binding DataContext.SelectEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                      CommandParameter="{Binding}"/>
+                                                    </Border.InputBindings>
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{StaticResource BgFloatBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                                    <Setter Property="Background" Value="{StaticResource BgPanelBrush}"/>
+                                                                    <Setter Property="BorderBrush" Value="{StaticResource WarningBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFuzzyBand}" Value="True">
+                                                                    <!-- 模糊时间：浅色色带渲染，绝不伪精确（Modules/06 §3.2） -->
+                                                                    <Setter Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="3"/>   <!-- 精度色带 -->
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Rectangle Grid.Column="0" RadiusX="1" RadiusY="1">
+                                                            <Rectangle.Style>
+                                                                <Style TargetType="Rectangle">
+                                                                    <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                                                    <Style.Triggers>
+                                                                        <!-- 模糊/仅排序/待定 → 警告色带 -->
+                                                                        <DataTrigger Binding="{Binding IsFuzzyBand}" Value="True">
+                                                                            <Setter Property="Fill" Value="{StaticResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                                            <Setter Property="Fill" Value="{StaticResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Rectangle.Style>
+                                                        </Rectangle>
+                                                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                                            <!-- 时间原文 + 精度徽标（时间恒为 story_time_raw 原文，AD-013） -->
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding TimeDisplay}" Style="{StaticResource MoCaptionText}"
+                                                                           Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding PrecisionText, StringFormat= · {0}}" Style="{StaticResource MoCaptionText}"
+                                                                           Foreground="{StaticResource TextSecondaryStrongBrush}" TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                                                            <!-- 关联章 Chip（已挂载章节才显示；点击跳正文） -->
+                                                            <Border Background="{StaticResource SelectedBgBrush}" CornerRadius="{StaticResource RadiusControl}"
+                                                                    Padding="5,1" Margin="0,4,0,0" HorizontalAlignment="Left"
+                                                                    Visibility="{Binding ChapterId, Converter={StaticResource NullToCollapsed}}">
+                                                                <Button Content="{Binding ChapterDisplay}" Style="{StaticResource MoTextButtonStyle}"
+                                                                        Padding="0" FontSize="{StaticResource FontSizeCaption}"
+                                                                        ToolTip="跳转到挂载章节正文"
+                                                                        Command="{Binding DataContext.JumpToChapterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding}"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding ArcDisplay}" Style="{StaticResource MoCaptionText}"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- ② 事件列表：时间原文/精度/标题/地点/人物/章节/泳道（Modules/06 §4 视图②） -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding IsListVisible, Converter={StaticResource BoolToVis}}" Padding="12,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="170"/><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="150"/><ColumnDefinition Width="170"/><ColumnDefinition Width="150"/><ColumnDefinition Width="110"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="时间（原文）" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="精度" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="2" Text="标题" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="3" Text="地点" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="4" Text="参与人物" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="5" Text="章节" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Grid.Column="6" Text="泳道" Style="{StaticResource MoCaptionText}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding ListRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:TimelineEventRowVm}">
+                                    <Border Padding="8,6" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Cursor="Hand">
+                                        <Border.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick"
+                                                          Command="{Binding DataContext.SelectEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                          CommandParameter="{Binding}"/>
+                                        </Border.InputBindings>
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource HoverOverlayBrush}"/>
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource BgPanelBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170"/><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="150"/><ColumnDefinition Width="170"/><ColumnDefinition Width="150"/><ColumnDefinition Width="110"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MoSecondaryText}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource TextWarningBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="1" Text="{Binding PrecisionText}" Style="{StaticResource MoCaptionText}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Title}" Style="{StaticResource MoSecondaryText}" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding LocationsText}" Style="{StaticResource MoSecondaryText}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding ParticipantsText}" Style="{StaticResource MoSecondaryText}" TextTrimming="CharacterEllipsis"/>
+                                            <Button Grid.Column="5" Content="{Binding ChapterDisplay}" Style="{StaticResource MoTextButtonStyle}"
+                                                    HorizontalContentAlignment="Left" Padding="0"
+                                                    Command="{Binding DataContext.JumpToChapterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <TextBlock Grid.Column="6" Text="{Binding ArcDisplay}" Style="{StaticResource MoSecondaryText}" TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ③ 分组泳道：按故事线/按人物；事件按 key 在泳道内横排 -->
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding IsGroupVisible, Converter={StaticResource BoolToVis}}" Padding="12,8">
+                    <ItemsControl ItemsSource="{Binding GroupLanes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <!-- 泳道标头：故事线/人物名 -->
+                                    <Border Width="120" VerticalAlignment="Stretch" Background="{StaticResource BgPanelBrush}"
+                                            BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusControl}"
+                                            Padding="8" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold"
+                                                   Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding Events}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:TimelineEventRowVm}">
+                                                <!-- 分组泳道事件卡片统一（视觉统一 pass）：与线性视图同规格——左缘精度色带 +
+                                                     时间原文 + 精度徽标 + 标题 + 关联章 Chip -->
+                                                <Border Width="170" Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource RadiusControl}" Cursor="Hand"
+                                                        Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding MouseAction="LeftClick"
+                                                                      Command="{Binding DataContext.SelectEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                      CommandParameter="{Binding}"/>
+                                                    </Border.InputBindings>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="3"/>   <!-- 精度色带 -->
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Rectangle Grid.Column="0" RadiusX="1" RadiusY="1">
+                                                            <Rectangle.Style>
+                                                                <Style TargetType="Rectangle">
+                                                                    <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsFuzzyBand}" Value="True">
+                                                                            <Setter Property="Fill" Value="{StaticResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                                            <Setter Property="Fill" Value="{StaticResource WarningBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Rectangle.Style>
+                                                        </Rectangle>
+                                                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding TimeDisplay}" Style="{StaticResource MoCaptionText}"
+                                                                           Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding PrecisionText, StringFormat= · {0}}" Style="{StaticResource MoCaptionText}"
+                                                                           Foreground="{StaticResource TextSecondaryStrongBrush}" TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                                                            <Border Background="{StaticResource SelectedBgBrush}" CornerRadius="{StaticResource RadiusControl}"
+                                                                    Padding="5,1" Margin="0,4,0,0" HorizontalAlignment="Left"
+                                                                    Visibility="{Binding ChapterId, Converter={StaticResource NullToCollapsed}}">
+                                                                <Button Content="{Binding ChapterDisplay}" Style="{StaticResource MoTextButtonStyle}"
+                                                                        Padding="0" FontSize="{StaticResource FontSizeCaption}"
+                                                                        ToolTip="跳转到挂载章节正文"
+                                                                        Command="{Binding DataContext.JumpToChapterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding}"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 空态（Modules/06 §7：陈述 + 引导） -->
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460"
+                            Visibility="{Binding HasAnyRow, Converter={StaticResource InverseBoolToVis}}">
+                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ＝＝ 右侧行内编辑面板（新建浮层复用；约 330px，M6 §4） ＝＝ -->
+            <Border Grid.Column="1" Width="330" Background="{StaticResource BgPanelBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0"
+                    Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVis}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource MoTextButtonStyle}" HorizontalAlignment="Right"
+                                    Command="{Binding CloseEditorCommand}"/>
+                            <TextBlock Text="{Binding EditorTitle}" Style="{StaticResource MoSectionTitleText}"/>
+                        </DockPanel>
+
+                        <TextBlock Text="事件名称（必填）" Style="{StaticResource MoCaptionText}" Margin="0,12,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBox Text="{Binding EditTitle, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MoInputTextBoxStyle}"/>
+
+                        <TextBlock Text="所属纪元（必选）" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding EditEraOptions}" SelectedValue="{Binding EditEraId}" SelectedValuePath="Id" DisplayMemberPath="Name"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+
+                        <TextBlock Text="发生时间（原文，六类输入任选；原样保留）" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBox Text="{Binding EditTimeRaw, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MoInputTextBoxStyle}"/>
+                        <TextBlock Text="示例：2026年3月8日 / 三年深秋 / 三年后 / 次日 / 留空=仅先后" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+
+                        <TextBlock Text="锚点事件（相对时间必选，AD-026）" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding AnchorOptions}" SelectedValue="{Binding EditAnchorEventId}" SelectedValuePath="Id" DisplayMemberPath="Display"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+
+                        <TextBlock Text="{Binding KeyPreviewText}" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryStrongBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                        <TextBlock Text="泳道故事线" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding EditArcOptions}" SelectedValue="{Binding EditArcId}" SelectedValuePath="Id" DisplayMemberPath="Name"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+
+                        <TextBlock Text="挂载章节（对应正文）" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <ComboBox ItemsSource="{Binding EditChapterOptions}" SelectedValue="{Binding EditChapterId}" SelectedValuePath="Id" DisplayMemberPath="Title"
+                              Style="{StaticResource MoComboBoxStyle}"/>
+
+                        <TextBlock Text="事件内容（梗概，非正文）" Style="{StaticResource MoCaptionText}" Margin="0,10,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MoInputTextBoxStyle}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalScrollBarVisibility="Auto"/>
+
+                        <!-- 关联词条（TimelineEventLink；仅已保存事件可用——服务契约需要 eventId） -->
+                        <TextBlock Text="关联词条（TimelineEventLink）" Style="{StaticResource MoCaptionText}" Margin="0,12,0,4" Foreground="{StaticResource TextPrimaryBrush}"
+                                   Visibility="{Binding IsEditingExisting, Converter={StaticResource BoolToVis}}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4"
+                                    Visibility="{Binding IsEditingExisting, Converter={StaticResource BoolToVis}}">
+                            <TextBox Text="{Binding EntrySearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MoInputTextBoxStyle}" Width="120"/>
+                            <ComboBox ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding SelectedRole}" MinWidth="84" Margin="6,0,0,0"
+                                      Style="{StaticResource MoComboBoxStyle}">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Content="搜索" Style="{StaticResource MoSecondaryButtonStyle}" Command="{Binding SearchEntriesCommand}" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <!-- 词条候选浮层（点击即以所选角色关联） -->
+                        <Border Background="{StaticResource BgFloatBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusControl}"
+                                MaxHeight="160" Padding="4" Margin="0,0,0,4"
+                                Visibility="{Binding IsEntryPickerOpen, Converter={StaticResource BoolToVis}}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding EntryCandidates}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource MoTextButtonStyle}" HorizontalContentAlignment="Left" Padding="4,2"
+                                                    Command="{Binding DataContext.LinkEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <TextBlock Text="{Binding Display}"/>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                        <TextBlock Text="新建事件请先保存，再关联词条。" Style="{StaticResource MoCaptionText}" Foreground="{StaticResource TextSecondaryBrush}"
+                                   Visibility="{Binding IsEditingExisting, Converter={StaticResource InverseBoolToVis}}"/>
+
+                        <!-- 已关联词条列表（点击名称跳设定库；×解除） -->
+                        <ItemsControl ItemsSource="{Binding LinkedEntries}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:TimelineLinkRowVm}">
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource MoTextButtonStyle}"
+                                                Command="{Binding DataContext.UnlinkEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"/>
+                                        <TextBlock Text="{Binding RoleText}" Style="{StaticResource MoCaptionText}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <Button Content="{Binding Name}" Style="{StaticResource MoTextButtonStyle}" HorizontalContentAlignment="Left" Padding="0"
+                                                ToolTip="打开设定库词条"
+                                                Command="{Binding DataContext.OpenEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 操作按钮 -->
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button Content="保存" Style="{StaticResource MoPrimaryButtonStyle}" Command="{Binding SaveEventCommand}"/>
+                            <Button Content="取消" Style="{StaticResource MoSecondaryButtonStyle}" Command="{Binding CloseEditorCommand}" Margin="8,0,0,0"/>
+                            <Button Content="删除" Style="{StaticResource MoDangerButtonStyle}" Command="{Binding DeleteEventCommand}" Margin="8,0,0,0"
+                                    Visibility="{Binding IsEditingExisting, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                        <Button Content="跳转到挂载章节正文" Style="{StaticResource MoSecondaryButtonStyle}" Command="{Binding JumpToChapterCommand}" Margin="0,10,0,0"
+                                CommandParameter="{Binding}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

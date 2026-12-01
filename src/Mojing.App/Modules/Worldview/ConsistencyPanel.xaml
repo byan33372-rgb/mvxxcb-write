@@ -1,0 +1,89 @@
+<UserControl x:Class="Mojing.App.Modules.Worldview.ConsistencyPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv="clr-namespace:Mojing.App.Modules.Worldview">
+    <!-- 一致性检查面板（Agent06 M4；设定库页内页签 2，M10 R01~R11）：
+         全量检查 → 发现列表（规则 ID/级别色点/词条/问题/建议）+ 只读提示（不自动修复）+ 手动重跑 -->
+    <UserControl.Resources>
+        <wv:BrushKeyToBrushConverter x:Key="BrushKey"/>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- 工具条：开始检查/重跑 + 上次检查时间 + 汇总 -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource BgPanelBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Left" Content="开始全书检查" Style="{StaticResource MoPrimaryButtonStyle}"
+                        Command="{Binding RunCommand}" ToolTip="全量检查 R01~R11（只读 SELECT，数千词条 5 秒内目标）"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding LevelCountText}" Style="{StaticResource MoSecondaryText}" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding LastRunText, StringFormat=上次检查：{0}}" Style="{StaticResource MoCaptionText}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="{Binding SummaryText}" Style="{StaticResource MoSectionTitleText}" VerticalAlignment="Center" Margin="16,0"/>
+            </DockPanel>
+        </Border>
+
+        <!-- 底部只读提示（M10 §4.2 红线：检查服务无写方法，绝不自动修改） -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource BgPanelBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+            <TextBlock Text="本页为只读检查：不会自动修改任何数据。修复请到对应词条手动处理，可点行内「定位」跳转。"
+                       Style="{StaticResource MoSecondaryText}" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- 发现列表 / 空态（零发现成功态覆盖呈现；列表空时不渲染行） -->
+        <Grid>
+            <ListBox ItemsSource="{Binding Findings}" Background="Transparent" BorderThickness="0" Padding="10,6"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,8" Margin="0,0,4,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>  <!-- 级别色点 -->
+                                    <ColumnDefinition Width="56"/>    <!-- 规则 ID -->
+                                    <ColumnDefinition Width="*"/>     <!-- 位置 + 证据 + 建议 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- 定位 -->
+                                </Grid.ColumnDefinitions>
+                                <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,8,0"
+                                         Fill="{Binding LevelBrushKey, Converter={StaticResource BrushKey}}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding RuleId}" FontFamily="{StaticResource FontMono}"
+                                           FontSize="{StaticResource FontSizeSecondary}" VerticalAlignment="Top" Margin="0,3,8,0"/>
+                                <StackPanel Grid.Column="2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Location}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding LevelText}" FontSize="{StaticResource FontSizeCaption}"
+                                                   Foreground="{StaticResource TextSecondaryStrongBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Evidence, StringFormat=证据：{0}}" Style="{StaticResource MoSecondaryText}"
+                                               TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding Suggestion, StringFormat=建议：{0}}" Style="{StaticResource MoSecondaryText}"
+                                               TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="3" Content="定位" Style="{StaticResource MoTextButtonStyle}" Padding="8,0"
+                                        VerticalAlignment="Top" Command="{Binding DataContext.LocateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                        CommandParameter="{Binding}" ToolTip="跳转关联词条详情（无词条锚的发现不可定位）"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- 零发现成功态（UX/03 §14：对勾 + 话术） -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Visibility="{Binding Findings.Count, Converter={StaticResource CountZeroToVis}}">
+                <TextBlock Text="✓" FontSize="36" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="全书未见冲突" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                <TextBlock Text="点「开始全书检查」重跑 R01~R11 规则集。" Style="{StaticResource MoSecondaryText}"
+                           HorizontalAlignment="Center" Margin="0,6,0,0"/>
+            </StackPanel>
+
+            <!-- 检查进行中提示（覆盖层 = 主背景画刷 60% 半透明层；视觉统一 pass 换令牌） -->
+            <Grid Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                <Border Background="{StaticResource BgAppBrush}" Opacity="0.6"/>
+                <TextBlock Text="正在执行全书一致性检查…" Style="{StaticResource MoSecondaryText}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

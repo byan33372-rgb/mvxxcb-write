@@ -1,0 +1,334 @@
+<!doctype html>
+<!--
+  茶间速查 · 螺内酯浏览器面板 — 内嵌浏览器侧栏起始页（v0.7.12）
+  内核：必应搜索全量承接（URL/域名/关键词分流同原生地址栏语义）；框架：茶间自研（WebView2 + app.local 面板）。
+  视觉令牌与 frontend/src/styles/tokens.css（AD-077 暖米纸面 + 墨色 + 墨绿强调）逐字一致。
+  自定义速查源持久化于 localStorage（app.local 源，与主应用隔离键前缀 mojing.browser.*）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>茶间速查</title>
+<style>
+  :root {
+    --bg: #F5F2EB;
+    --bg-content: #FAF8F3;
+    --bg-panel: #EBE7DE;
+    --ink: #393A36;
+    --ink-secondary: #81796E;
+    --border: #DCD5C9;
+    --accent: #73877A;
+    --accent-hover: #63796B;
+    --nav: #3D5A47;
+    --seal: #B77C60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    /* v0.7.14：字体栈对齐 React --font-ui——宋体栈（思源未安装→SimSun）在 125% 分数缩放下发虚 */
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 22px 18px 14px;
+    gap: 18px;
+    overflow-y: auto;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 27px, rgba(57,58,54,0.02) 27px 28px);
+  }
+  header { text-align: center; }
+  .brand {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-size: 22px; letter-spacing: 2px; font-weight: 700;
+  }
+  .seal {
+    width: 26px; height: 26px; border-radius: 6px;
+    background: var(--seal); color: #FAF8F3;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700;
+  }
+  .sub { margin-top: 7px; color: var(--ink-secondary); font-size: 12px; letter-spacing: 1px; }
+
+  form.search {
+    width: 100%; max-width: 430px;
+    display: flex; gap: 8px;
+  }
+  .pill {
+    flex: 1; display: flex; align-items: center;
+    background: var(--bg-content);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 0 8px 0 18px;
+    height: 42px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .pill:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(115,135,122,0.14);
+  }
+  .pill input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    font: inherit; font-size: 13.5px; color: var(--ink);
+    height: 100%;
+  }
+  .pill input::placeholder { color: var(--ink-secondary); }
+  button.go {
+    height: 42px; padding: 0 20px;
+    border: 0; border-radius: 21px; cursor: pointer;
+    background: var(--nav); color: #F5F2EB;
+    font: inherit; font-size: 13.5px; letter-spacing: 2px;
+    transition: background .15s ease;
+  }
+  button.go:hover { background: var(--accent-hover); }
+
+  /* 分组速查 */
+  .group { width: 100%; max-width: 430px; }
+  .group h2 {
+    font-size: 11px; letter-spacing: 2px; font-weight: 600;
+    color: var(--ink-secondary); margin: 0 2px 7px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .group h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  }
+  .grid a, .grid .addTile {
+    position: relative;
+    display: flex; align-items: center; gap: 9px;
+    background: var(--bg-content);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-decoration: none;
+    color: var(--ink);
+    min-width: 0;
+    transition: border-color .12s ease, transform .12s ease, box-shadow .12s ease;
+  }
+  .grid a:hover, .grid .addTile:hover {
+    border-color: var(--accent);
+    box-shadow: 0 2px 8px rgba(57,58,54,0.07);
+    transform: translateY(-1px);
+    text-decoration: none;
+  }
+  .grid .dot {
+    width: 8px; height: 8px; border-radius: 2px; background: var(--accent);
+    flex: 0 0 auto;
+  }
+  .grid .dot.ai { background: var(--seal); border-radius: 50%; }
+  .grid .name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid .host {
+    margin-left: auto; font-size: 10px; color: var(--ink-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%;
+  }
+  .grid .del {
+    position: absolute; top: -7px; right: -7px;
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--bg-content);
+    color: var(--ink-secondary); font-size: 10px; line-height: 1;
+    cursor: pointer; display: none; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .grid a:hover .del { display: inline-flex; }
+  .grid .del:hover { background: var(--seal); border-color: var(--seal); color: #FAF8F3; }
+
+  /* 自定义添加 tile / 展开表单 */
+  .grid .addTile {
+    justify-content: center; color: var(--ink-secondary);
+    font-size: 12.5px; letter-spacing: 1px; cursor: pointer;
+    border-style: dashed;
+  }
+  .addForm {
+    grid-column: 1 / -1;
+    display: none; gap: 7px; padding: 10px;
+    background: var(--bg-panel); border-radius: 10px;
+    border: 1px dashed var(--border);
+  }
+  .addForm.open { display: flex; }
+  .addForm input {
+    flex: 1; min-width: 0; height: 30px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg-content); color: var(--ink);
+    font: inherit; font-size: 12px; padding: 0 10px; outline: 0;
+  }
+  .addForm input:focus { border-color: var(--accent); }
+  .addForm button {
+    height: 30px; padding: 0 14px; border: 0; border-radius: 8px;
+    background: var(--nav); color: #F5F2EB; cursor: pointer;
+    font: inherit; font-size: 12px;
+  }
+  .addForm button.ghost { background: transparent; color: var(--ink-secondary); border: 1px solid var(--border); }
+
+  footer { color: var(--ink-secondary); font-size: 10.5px; letter-spacing: 1px; text-align: center; }
+  footer b { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="seal">茶</span>茶间速查</div>
+    <div class="sub">查资料 · 问 AI · 不打断写作</div>
+  </header>
+
+  <form class="search" id="f">
+    <label class="pill">
+      <input id="q" type="text" placeholder="搜网页或直接输入网址，回车打开" autocomplete="off" autofocus />
+    </label>
+    <button class="go" type="submit">搜</button>
+  </form>
+
+  <section class="group">
+    <h2>AI 对话</h2>
+    <div class="grid" id="g-ai"></div>
+  </section>
+
+  <section class="group">
+    <h2>写作速查</h2>
+    <div class="grid" id="g-research"></div>
+  </section>
+
+  <section class="group">
+    <h2>泛素材</h2>
+    <div class="grid" id="g-media"></div>
+  </section>
+
+  <section class="group">
+    <h2>自定义</h2>
+    <div class="grid" id="g-custom"></div>
+  </section>
+
+  <footer>螺内酯浏览器 · <b>必应引擎</b> + 茶间自研结果页 · Esc 回本页</footer>
+
+<script>
+  // ===== 内置速查源 =====
+  var AI = [
+    { name: 'DeepSeek', host: 'chat.deepseek.com', url: 'https://chat.deepseek.com' },
+    { name: '智谱 GLM', host: 'chatglm.cn', url: 'https://chatglm.cn' },
+    { name: 'Kimi', host: 'kimi.moonshot.cn', url: 'https://kimi.moonshot.cn' },
+    { name: '豆包', host: 'doubao.com', url: 'https://www.doubao.com' },
+    { name: '通义千问', host: 'tongyi.aliyun.com', url: 'https://tongyi.aliyun.com' },
+    { name: '文心一言', host: 'yiyan.baidu.com', url: 'https://yiyan.baidu.com' },
+    { name: 'ChatGPT', host: 'chatgpt.com', url: 'https://chatgpt.com' },
+    { name: 'Gemini', host: 'gemini.google.com', url: 'https://gemini.google.com' }
+  ];
+  var RESEARCH = [
+    { name: '百度百科', host: 'baike.baidu.com', url: 'https://baike.baidu.com' },
+    { name: '汉典', host: 'zdic.net（字词·典故）', url: 'https://www.zdic.net' },
+    { name: '搜韵', host: 'sou-yun.cn（诗词格律）', url: 'https://sou-yun.cn' },
+    { name: '中国哲学书电子化', host: 'ctext.org（古籍）', url: 'https://ctext.org/zh' },
+    { name: '知乎', host: 'zhihu.com', url: 'https://www.zhihu.com' },
+    { name: '起点中文网', host: 'qidian.com（网文风向）', url: 'https://www.qidian.com' },
+    { name: '中国知网', host: 'cnki.net（学术）', url: 'https://www.cnki.net' }
+  ];
+  var MEDIA = [
+    { name: '哔哩哔哩', host: 'bilibili.com（纪录片·科普）', url: 'https://www.bilibili.com' },
+    { name: '豆瓣', host: 'douban.com（书影音）', url: 'https://www.douban.com' }
+  ];
+
+  // ===== 自定义速查源（localStorage：与主应用键空间隔离） =====
+  var LS_KEY = 'mojing.browser.customLinks';
+  function loadCustom() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch (_) { return []; }
+  }
+  function saveCustom(list) {
+    localStorage.setItem(LS_KEY, JSON.stringify(list));
+  }
+  function normalizeUrl(t) {
+    t = (t || '').trim();
+    if (!t) return '';
+    if (/^https?:\/\//i.test(t)) return t;
+    return 'https://' + t;
+  }
+  function hostOf(u) {
+    try { return new URL(u).host; } catch (_) { return u; }
+  }
+
+  function makeTile(item, opts) {
+    var a = document.createElement('a');
+    a.href = item.url;
+    a.innerHTML =
+      '<span class="dot' + (opts && opts.ai ? ' ai' : '') + '"></span>' +
+      '<span class="name">' + item.name + '</span>' +
+      '<span class="host">' + (item.host || hostOf(item.url)) + '</span>';
+    if (opts && opts.removable) {
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.title = '移除 ' + item.name;
+      del.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        saveCustom(loadCustom().filter(function (c) { return c.url !== item.url || c.name !== item.name; }));
+        renderCustom();
+      });
+      a.appendChild(del);
+    }
+    return a;
+  }
+
+  function fill(id, list, opts) {
+    var g = document.getElementById(id);
+    g.innerHTML = '';
+    list.forEach(function (it) { g.appendChild(makeTile(it, opts)); });
+    return g;
+  }
+
+  function renderCustom() {
+    var g = fill('g-custom', loadCustom(), { removable: true });
+    // 「＋ 自定义」tile（虚线）+ 展开表单
+    var add = document.createElement('div');
+    add.className = 'addTile';
+    add.textContent = '＋ 自定义网址';
+    add.addEventListener('click', function () {
+      form.classList.add('open');
+      document.getElementById('c-name').focus();
+    });
+    var form = document.createElement('div');
+    form.className = 'addForm';
+    form.innerHTML =
+      '<input id="c-name" type="text" placeholder="名称（如：故宫博物院）" />' +
+      '<input id="c-url" type="text" placeholder="网址（如：www.dpm.org.cn）" />' +
+      '<button id="c-save" type="button">添加</button>' +
+      '<button class="ghost" id="c-cancel" type="button">收起</button>';
+    g.appendChild(add);
+    g.appendChild(form);
+    document.getElementById('c-save').addEventListener('click', function () {
+      var name = document.getElementById('c-name').value.trim();
+      var url = normalizeUrl(document.getElementById('c-url').value);
+      if (!name || !url) return;
+      var list = loadCustom();
+      if (list.some(function (c) { return c.url === url; })) return;
+      list.push({ name: name, url: url });
+      saveCustom(list);
+      renderCustom();
+    });
+    document.getElementById('c-cancel').addEventListener('click', function () {
+      form.classList.remove('open');
+    });
+  }
+
+  fill('g-ai', AI, { ai: true });
+  fill('g-research', RESEARCH);
+  fill('g-media', MEDIA);
+  renderCustom();
+
+  // ===== 主搜索：关键词 → 自研结果页（search.local，必应数据 + 茶间渲染）；URL/域名直开 =====
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = document.getElementById('q').value.trim();
+    if (!t) return;
+    if (/^https?:\/\//i.test(t)) { location.href = t; return; }
+    if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) && !/\s/.test(t)) { location.href = 'https://' + t; return; }
+    location.href = 'https://search.local/search?q=' + encodeURIComponent(t);
+  });
+
+  // Esc 回本页
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') location.href = 'https://app.local/browser-home.html';
+  });
+</script>
+</body>
+</html>

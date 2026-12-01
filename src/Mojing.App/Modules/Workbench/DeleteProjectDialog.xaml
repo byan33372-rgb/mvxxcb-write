@@ -1,0 +1,47 @@
+﻿<Window x:Class="Mojing.App.Modules.Workbench.DeleteProjectDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="删除项目" Width="480" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource BgAppBrush}"
+        FontFamily="{StaticResource FontUi}" FontSize="{StaticResource FontSizeBase}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <!-- 字体渲染排查专项（检查项2/4）：弹窗与主窗口渲染规格统一（原缺失，四属性含义见 MainWindow.xaml 顶部注释） -->
+    <!--
+        删除项目危险确认弹窗（UX/02 §14 确认弹窗 480px；UX/06 §2.5：模态、不可 Esc、
+        主按钮 error 底白字、文案含对象名与后果）。确认业务在 DeleteProjectDialogViewModel。
+    -->
+    <Border Style="{StaticResource MoDialogBorderStyle}" Margin="24">
+        <StackPanel>
+            <!-- 标题（危险语义用 error 文字强调） -->
+            <TextBlock Text="删除项目" Style="{StaticResource MoPageTitleText}"
+                       Foreground="{StaticResource ErrorBrush}"/>
+
+            <!-- 后果说明：含对象名与不可逆提示（UX/06 §2.5） -->
+            <TextBlock Style="{StaticResource MoSecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Text="{Binding ProjectName, StringFormat=将永久删除项目「{0}」及其全部附件与备份，此操作无法恢复。}"/>
+            <TextBlock Style="{StaticResource MoSecondaryText}" Margin="0,8,0,12" TextWrapping="Wrap"
+                       Text="{Binding ProjectName, StringFormat=请输入项目名「{0}」以确认删除：}"/>
+
+            <!-- 确认输入：与项目名完全一致时"永久删除"按钮才可用 -->
+            <TextBox Style="{StaticResource MoInputTextBoxStyle}"
+                     Text="{Binding ConfirmName, UpdateSourceTrigger=PropertyChanged}"/>
+
+            <!-- 错误提示（文件被占用等 UserMessage 直出） -->
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource MoSecondaryText}"
+                       Foreground="{StaticResource ErrorBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                       Visibility="{Binding ErrorMessage, Converter={StaticResource StringNotEmptyToVis}}"/>
+
+            <!-- 按钮排布：右对齐 取消 + 永久删除（危险主按钮，不设 IsDefault/IsCancel） -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="取消" Style="{StaticResource MoSecondaryButtonStyle}" Click="OnCancelClick"/>
+                <Button Content="永久删除" Style="{StaticResource MoDangerPrimaryButtonStyle}"
+                        Command="{Binding ConfirmCommand}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

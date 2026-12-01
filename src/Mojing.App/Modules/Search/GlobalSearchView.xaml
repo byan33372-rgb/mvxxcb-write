@@ -1,0 +1,259 @@
+<UserControl x:Class="Mojing.App.Modules.Search.GlobalSearchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FocusManager.FocusedElement="{Binding ElementName=SearchInput}">
+    <!--
+        全局搜索视图（所属 Mojing.App/Modules/Search，M11 全量布局，Modules/11 §4/§8）：
+        顶部查询条（关键词 + 立即搜 + 清空）｜筛选条（精确匹配 / 含别名 / 12 域勾选）｜状态条｜分组结果区。
+        页面八态（AD-044）：未打开项目引导 / 未输入引导 / 加载 / 错误 / 无结果建议 / 正常分组呈现。
+        业务全部在 GlobalSearchViewModel；本文件只做布局、绑定与样式。
+    -->
+    <UserControl.Resources>
+        <!-- 结果行容器（bg-float 卡片：悬停 hover、整行点击跳转） -->
+        <Style x:Key="SearchHitBorderStyle" TargetType="Border">
+            <Setter Property="Margin" Value="8,3"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}"/>
+            <Setter Property="Background" Value="{StaticResource BgFloatBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource HoverOverlayBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 域勾选芯片（12 域复选：圆角容器 + 复选框） -->
+        <Style x:Key="DomainChipBorderStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusFull}"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="Background" Value="{StaticResource BgFloatBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <!-- 分组折叠组头（整头可点击：展开箭头 + 域标签 + 计数徽标 + 部分结果标） -->
+        <Style x:Key="GroupHeaderToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Padding="12,8">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="Transparent"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="12,10,12,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- 查询条 -->
+            <RowDefinition Height="Auto"/>  <!-- 筛选条 -->
+            <RowDefinition Height="Auto"/>  <!-- 状态条 -->
+            <RowDefinition Height="*"/>     <!-- 结果/引导区 -->
+        </Grid.RowDefinitions>
+
+        <!-- ============ 查询条：关键词 + 搜索 + 清空 ============ -->
+        <Grid Grid.Row="0" Margin="0,0,0,8" IsEnabled="{Binding HasProject}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0">
+                <TextBox x:Name="SearchInput" Style="{StaticResource MoInputTextBoxStyle}"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
+                    <TextBox.InputBindings>
+                        <!-- 回车立即搜索（跳过防抖）；Esc 清空（Modules/11 §8 选择态） -->
+                        <KeyBinding Key="Enter" Command="{Binding SearchNowCommand}"/>
+                        <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
+                <TextBlock Text="搜索正文、章节、批注、素材、词条、剧情卡、伏笔…"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="{StaticResource FontSizeSecondary}"
+                           Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Visibility="{Binding SearchText, Converter={StaticResource StringEmptyToVis}}"/>
+            </Grid>
+            <Button Grid.Column="1" Content="搜索" Style="{StaticResource MoPrimaryButtonStyle}" Margin="8,0,0,0"
+                    Command="{Binding SearchNowCommand}" ToolTip="立即执行聚合搜索（回车等效；平时输入 300ms 防抖自动搜）"/>
+            <Button Grid.Column="2" Content="清空" Style="{StaticResource MoSecondaryButtonStyle}" Margin="6,0,0,0"
+                    Command="{Binding ClearSearchCommand}" ToolTip="清空关键词与结果（Esc）"/>
+        </Grid>
+
+        <!-- ============ 筛选条：精确匹配 / 含别名 / 12 域勾选 ============ -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,6" IsEnabled="{Binding HasProject}">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <CheckBox Content="精确匹配" IsChecked="{Binding ExactMatch}" FontSize="{StaticResource FontSizeSecondary}"
+                          ToolTip="FTS 域按连续短语命中；LIKE 域等价包含（界面如实标注，Modules/11 §3）"/>
+                <CheckBox Content="含词条别名" IsChecked="{Binding IncludeAlias}" Margin="16,0,0,0"
+                          FontSize="{StaticResource FontSizeSecondary}"
+                          ToolTip="词条六域并入 EntryAlias 检索；别名命中在上下文标注「别名：X」"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="类型筛选：" FontSize="{StaticResource FontSizeSecondary}"
+                           Foreground="{StaticResource TextSecondaryStrongBrush}" Margin="0,0,6,6" VerticalAlignment="Center"/>
+                <TextBlock Text="（空选视为全选）" FontSize="{StaticResource FontSizeCaption}"
+                           Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <!-- 12 域芯片（WrapPanel 换行；勾选变化即重启 300ms 防抖重查） -->
+            <ItemsControl ItemsSource="{Binding DomainFilters}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource DomainChipBorderStyle}">
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                      FontSize="{StaticResource FontSizeSecondary}" Focusable="False"
+                                      Command="{Binding DataContext.DomainFilterChangedCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- ============ 状态条：加载中 / 命中合计 / 错误 ============ -->
+        <StackPanel Grid.Row="2" Margin="2,0,2,6">
+            <TextBlock Text="搜索中…" Style="{StaticResource MoSecondaryText}"
+                       Foreground="{StaticResource TextSecondaryStrongBrush}"
+                       Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Text="{Binding StatusText}" Style="{StaticResource MoSecondaryText}"
+                       Foreground="{StaticResource TextSecondaryStrongBrush}"
+                       Visibility="{Binding StatusText, Converter={StaticResource StringNotEmptyToVis}}"/>
+            <TextBlock Text="{Binding ErrorText}" Style="{StaticResource MoSecondaryText}"
+                       Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                       Visibility="{Binding ErrorText, Converter={StaticResource StringNotEmptyToVis}}"/>
+        </StackPanel>
+
+        <!-- ============ 结果区：按域分组折叠面板（Modules/11 §4） ============ -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <!-- 未打开项目：初始态引导（输入禁用已在上方承担） -->
+            <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                            Visibility="{Binding HasProject, Converter={StaticResource InverseBoolToVis}}">
+                    <TextBlock Text="尚未打开项目" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="请先在工作台打开或新建项目，全局搜索将聚合检索当前项目的全部写作内容。"
+                               Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <!-- 未输入：引导语（Modules/11 §8 空态） -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                            Visibility="{Binding SearchText, Converter={StaticResource StringEmptyToVis}}">
+                    <TextBlock Text="全局搜索" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="输入关键词即搜：聚合正文、章节标题、批注、素材与摘录、六类词条、剧情卡与伏笔 12 类内容域；&#x0a;回车立即搜索，点击结果跳转真实位置。"
+                               Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,6,0,0" TextAlignment="Center"/>
+                </StackPanel>
+
+                <!-- 无结果：空态建议（换词 / 扩域 / 检查索引） -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                            Visibility="{Binding ShowNoResult, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="没有找到匹配结果" Style="{StaticResource MoSectionTitleText}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="建议：换个关键词再试；或勾选更多类型扩大范围；若怀疑内容未入索引，可在数据管理页重建搜索索引。"
+                               Style="{StaticResource MoSecondaryText}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <!-- 分组结果：有结果才渲染（HasHits 过滤空组） -->
+                <ItemsControl ItemsSource="{Binding Groups}" Margin="0,0,4,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,10" CornerRadius="{StaticResource RadiusContainer}"
+                                    Background="{StaticResource BgPanelBrush}"
+                                    BorderBrush="{StaticResource DividerBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <!-- 组头：展开箭头 + 域标签 + 计数徽标 + 部分结果标（点击折叠/展开） -->
+                                    <ToggleButton Style="{StaticResource GroupHeaderToggleStyle}"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="▸" FontSize="{StaticResource FontSizeSecondary}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                                       Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="RenderTransform">
+                                                            <Setter.Value><RotateTransform Angle="0"/></Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                                <Setter Property="RenderTransform">
+                                                                    <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
+                                                                </Setter>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding DomainLabel}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <Border CornerRadius="{StaticResource RadiusFull}" MinWidth="22" Height="16" Padding="6,0"
+                                                    Background="{StaticResource SelectedBgBrush}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Count}" FontSize="{StaticResource FontSizeCaption}"
+                                                           Foreground="{StaticResource TextSecondaryStrongBrush}" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <!-- 单域 2s 超时仅得部分结果（Modules/11 §6 组内标注） -->
+                                            <Border CornerRadius="{StaticResource RadiusControl}" Padding="5,1" Margin="8,0,0,0"
+                                                    Background="{StaticResource SelectedBgBrush}" VerticalAlignment="Center"
+                                                    Visibility="{Binding Partial, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="部分结果" FontSize="{StaticResource FontSizeCaption}"
+                                                           Foreground="{StaticResource TextWarningBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <!-- 域内命中行：名称 + 类型徽标 + 位置 + 上下文；整行点击跳转 -->
+                                    <ItemsControl ItemsSource="{Binding Hits}" Margin="0,0,0,6"
+                                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource SearchHitBorderStyle}">
+                                                    <Border.InputBindings>
+                                                        <!-- AncestorLevel=2：跳过命中行内层 ItemsControl，取分组外层（DataContext=页 VM） -->
+                                                        <MouseBinding Gesture="LeftClick"
+                                                                      Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}"
+                                                                      CommandParameter="{Binding}"/>
+                                                    </Border.InputBindings>
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border CornerRadius="{StaticResource RadiusControl}" Padding="5,1" VerticalAlignment="Center"
+                                                                    Background="{StaticResource SelectedBgBrush}">
+                                                                <TextBlock Text="{Binding DomainLabel}" FontSize="{StaticResource FontSizeCaption}"
+                                                                           Foreground="{StaticResource TextSecondaryStrongBrush}"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="8,0,0,0"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                       MaxWidth="360"/>
+                                                            <TextBlock Text="{Binding LocationText}" FontSize="{StaticResource FontSizeCaption}"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,0,0"
+                                                                       VerticalAlignment="Center"
+                                                                       Visibility="{Binding HasLocation, Converter={StaticResource BoolToVis}}"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Context}" FontSize="{StaticResource FontSizeSecondary}"
+                                                                   Foreground="{StaticResource TextSecondaryStrongBrush}"
+                                                                   TextTrimming="CharacterEllipsis" Margin="0,3,0,0"
+                                                                   Visibility="{Binding Context, Converter={StaticResource StringNotEmptyToVis}}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
