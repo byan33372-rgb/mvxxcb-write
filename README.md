@@ -75,6 +75,24 @@ pwsh scripts/Publish/build.ps1 -Overwrite
 - 可选功能：内置浏览器侧栏（必应搜索 / 网页 / AI 站点）——仅在你打开侧栏时才发起网络请求
 - 支持水墨浅色 / 石墨深色双主题，动效遵循系统 reduced-motion 设置
 
+## 文件与注册表足迹（v1.0.17 起）
+
+**应用写入的每一处：**
+
+| 位置 | 内容 | 治理 |
+|---|---|---|
+| 安装目录（可选任意磁盘） | 程序本体 | — |
+| `%LOCALAPPDATA%\ChaJian\` | projects / backups / logs / tmp / webview2 / settings | 日志保留 7 天且总量 ≤20MB；浏览器磁盘缓存 ≤50MB |
+| 安装目录 `data\`（**便携模式**） | 以上数据根全部内容 | 数据与程序同盘，C 盘零数据写入 |
+| `%TEMP%\.net\ChaJian*` | .NET 单文件宿主解压缓存 | 安装/卸载时自动清理 |
+| 注册表 | 仅 1 个卸载项（`HKCU\...\Uninstall\ChaJian`） | 卸载时删除 |
+
+**以下由 Windows 自动生成，任何 EXE 运行都会产生（非应用写入）：**
+Prefetch、BAM（服务记录）、MuiCache（资源管理器缓存）、开始菜单磁贴元数据、StartMenu 使用历史。
+这些可由系统自带的磁盘清理或第三方工具统一清理。
+
+卸载器会清理解压缓存，并可选清理日志/临时/浏览器缓存（项目数据与备份不受影响）。
+
 ## 许可证
 
 [MIT](LICENSE)
