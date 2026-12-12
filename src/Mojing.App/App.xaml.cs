@@ -63,16 +63,11 @@ public partial class App : Application
             log.Info("App", "启动读取主题偏好失败（按浅色处理）：" + ex.Message);
         }
 
-        // ---- 主窗口：v0.6.0 默认走 WebView2 宿主 HostWindow（AD-076）；启动参数 --legacy 回退旧版 MainWindow ----
-        var useLegacy = HasLegacyArg(e.Args);
-        var mainWindow = useLegacy
-            ? (Window)_services.GetRequiredService<MainWindow>()
-            : (Window)_services.GetRequiredService<HostWindow>();
+        // v1.0.19：移除 --legacy 旧版回退层（v0.6.0 起已是死代码），仅保留 WebView2 宿主
+        var mainWindow = (Window)_services.GetRequiredService<HostWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();
-        log.Info("App", useLegacy
-            ? "启动模式：旧版 WPF 壳（--legacy 回退）"
-            : "启动模式：WebView2 宿主（React 前端 + JS Bridge）");
+        log.Info("App", "启动模式：WebView2 宿主（React 前端 + JS Bridge）");
 
         // UI 线程未处理异常兜底：先写日志再中文提示（MojingException 展示 UserMessage），保持会话可用
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -239,7 +234,6 @@ public partial class App : Application
             sp.GetRequiredService<WritingDeskViewModel>().AttachEntryPanel(quickPanel);
             return shell;
         });
-        services.AddSingleton<MainWindow>(); // 构造函数注入 MainWindowViewModel
 
         // ---- v0.6.0 JS Bridge（AD-076/078）：白名单门面 + WebMessage 分发器 + WebView2 宿主初始化器 ----
         // BridgeApi：九域白名单方法实现（转发 Core 服务）；BridgeDispatcher：{id,method,params} 分发与异常转译；
@@ -249,23 +243,7 @@ public partial class App : Application
         services.AddSingleton<BridgeHost>();
         // 事件推送桥（批次 2）：订阅 Core 既有 WeakReferenceMessenger 广播 → PushEvent 推 React（事件通道）
         services.AddSingleton<BridgeEventPusher>();
-        // 写作台视图 DI 单例（批次 2 路由级混合架构）：HostWindow 原生层挂载；
-        // DataContext 由 HostWindow 指派 WritingDeskViewModel 单例（legacy MainWindow 的 DataTemplate 不受影响）
-        services.AddSingleton<WritingDeskView>();
         services.AddSingleton<HostWindow>();
-    }
-
-    /// <summary>识别旧版回退启动参数：任一参数等于 --legacy（忽略大小写）即走旧 MainWindow。</summary>
-    private static bool HasLegacyArg(string[] args)
-    {
-        foreach (var arg in args)
-        {
-            if (string.Equals(arg, "--legacy", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     /// <summary>取展示用版本号（Directory.Build.props 单一来源，前三段）。</summary>

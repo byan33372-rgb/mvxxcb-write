@@ -63,7 +63,6 @@ public partial class HostWindow : Window
     private readonly BridgeDispatcher _dispatcher;
     private readonly BridgeEventPusher _eventPusher;
     private readonly MainWindowViewModel _shellVm;
-    private readonly WritingDeskViewModel _writingDeskVm;
     private readonly IProjectService _projectService;
     private readonly ILogWriter _log;
 
@@ -90,7 +89,6 @@ public partial class HostWindow : Window
     /// <param name="eventPusher">事件推送桥（DI 构造注入；关窗时注销订阅）。</param>
     /// <param name="shellVm">壳层视图模型（DI 构造注入）——其工厂构造时对写作台 VM 执行 SetShell 回填，
     /// 注入本参数即确保装配根关联完成（写作台 Activate 依赖 shell.CurrentProjectName 判定项目状态）。</param>
-    /// <param name="writingDeskView">写作台视图（DI 单例；AvalonEdit 原生岛，DataContext 绑写作台 VM 单例）。</param>
     /// <param name="writingDeskVm">写作台视图模型（DI 单例；进出写作台时 Activate 刷新，状态跨导航保留）。</param>
     /// <param name="projectService">项目生命周期服务（v0.6.4：原生顶栏项目切换下拉的最近列表/打开入口）。</param>
     /// <param name="log">日志写入器（DI 构造注入；宿主生命周期留证）。</param>
@@ -99,8 +97,6 @@ public partial class HostWindow : Window
         BridgeDispatcher dispatcher,
         BridgeEventPusher eventPusher,
         MainWindowViewModel shellVm,
-        WritingDeskView writingDeskView,
-        WritingDeskViewModel writingDeskVm,
         IProjectService projectService,
         ILogWriter log)
     {
@@ -109,25 +105,9 @@ public partial class HostWindow : Window
         _dispatcher = dispatcher;
         _eventPusher = eventPusher;
         _shellVm = shellVm;
-        _writingDeskVm = writingDeskVm;
         _projectService = projectService;
         _log = log;
 
-        // 挂载 DI 单例 WritingDeskView 到原生层（DataContext 显式指派写作台 VM 单例；状态跨路由切换保留）
-        writingDeskView.DataContext = writingDeskVm;
-        WritingDeskHost.Content = writingDeskView;
-
-        // v0.6.4 反馈修正：写作台空态「去工作台」在混合宿主下走路由级切层
-        // （壳层 OpenWorkbench 只改 SelectedNav，HostWindow 不消费该状态 → 按钮看似无反应）
-        writingDeskVm.GoWorkbenchRequested = () =>
-        {
-            NavigateFromHost("/workbench");
-            return true;
-        };
-
-        // v0.6.4 整体性重构：原生层外壳（顶栏项目名 / Toast）统一绑定壳层 VM
-        // （WritingDeskHost 内容自带 DataContext=写作台 VM，不受影响）
-        WpfNativeLayer.DataContext = shellVm;
 
         // v0.6.3 P2-2：启动装载全局搜索快捷键（数据根 settings.json 全局键，AppPaths 静态口径；
         // 解析失败回退默认 Ctrl+Shift+F 并留证，不阻断启动）
@@ -135,7 +115,6 @@ public partial class HostWindow : Window
 
         // JS→WPF 路由请求：事件可能从后台分发线程引发，统一调度回 UI 线程切层
         _dispatcher.NavigationRequested += OnNavigationRequestedFromJs;
-        _dispatcher.BrowserRequested += OnBrowserRequested; // 内嵌浏览器侧栏（v0.7.8）
         _dispatcher.WindowControlRequested += OnWindowControlRequested; // 集成式标题栏（v1.0.1）
         // 批次 5：项目打开后把 attachments 目录映射到 assets.local（词条图片直显）
         _dispatcher.ProjectOpened += OnProjectOpenedFromJs;
@@ -234,7 +213,6 @@ public partial class HostWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _dispatcher.NavigationRequested -= OnNavigationRequestedFromJs;
-        _dispatcher.BrowserRequested -= OnBrowserRequested;
         _dispatcher.WindowControlRequested -= OnWindowControlRequested;
         _dispatcher.ProjectOpened -= OnProjectOpenedFromJs;
         _dispatcher.ChapterJumpRequested -= OnChapterJumpFromJs;
@@ -319,9 +297,7 @@ public partial class HostWindow : Window
     {
         ThemeManager.Apply(theme); // 字典幂等替换（后挂载深色字典优先）
         ApplyTitleBarTheme();      // 系统标题栏跟随深色（DWM）
-        var fresh = new WritingDeskView { DataContext = _writingDeskVm };
-        WritingDeskHost.Content = fresh; // 旧视图随替换 Unloaded（沉浸覆盖层等自行清理）
-        _log.Info("Host", $"原生层主题刷新完成：{ThemeManager.CurrentTheme}");
+        _log.Info("Host", $"主题刷新完成（v1.0.19 移除原生写作台层后仅剩令牌与标题栏）：{ThemeManager.CurrentTheme}");
     }
 
     /// <summary>
@@ -476,371 +452,6 @@ public partial class HostWindow : Window
 
     // ==================== 内嵌浏览器侧栏（v0.7.8，学习自 ZCode 侧栏浏览器） ====================
 
-    private bool _browserReady;
-
-    /// <summary>打开并导航浏览器侧栏（url 空则打开必应首页）；首次惰性初始化第二个 WebView2。</summary>
-    private async Task OpenBrowserSidebarAsync(string? url)
-    {
-        SetBrowserSidebarVisible(true);
-        _log.Info("Host", $"浏览器侧栏：已设为可见（BrowserReady={_browserReady}）");
-        if (!_browserReady)
-        {
-            try
-            {
-                // v0.7.8：与主层共用同一用户数据目录 → 并入同一浏览器进程（少一组进程；
-                // 远程调试端口共用，自动化可经 /json/list 直接断言侧栏页面）
-                var sidebarEnv = await CoreWebView2Environment.CreateAsync(
-                    userDataFolder: _bridgeHost.UserDataFolder).ConfigureAwait(true);
-                await BrowserWebView.EnsureCoreWebView2Async(sidebarEnv);
-                var settings = BrowserWebView.CoreWebView2.Settings;
-                settings.AreDefaultContextMenusEnabled = false;
-                settings.AreDevToolsEnabled = false;
-                // 导航过滤：仅放行 http/https（禁 file:// 等本地协议读取）
-                BrowserWebView.CoreWebView2.NavigationStarting += (s, e) =>
-                {
-                    if (!e.Uri.StartsWith("http", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
-                };
-                // 弹窗一律在侧栏内打开，防外跳
-                BrowserWebView.CoreWebView2.NewWindowRequested += (s, e) =>
-                {
-                    e.Handled = true;
-                    BrowserWebView.Source = new Uri(e.Uri);
-                };
-                // v0.7.11：侧栏 core 复用 app.local 虚拟主机映射——速查起始页 browser-home.html
-                // 随前端打包（frontend/public），替换必应壁纸首页（贴合茶间风格，用户指定）。
-                BrowserWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    BridgeDispatcher.VirtualHostName,
-                    _bridgeHost.ContentRoot,
-                    CoreWebView2HostResourceAccessKind.Allow);
-                // v0.7.13：螺内酯自研结果页——拦截 search.local 请求，C# 侧取必应 RSS 数据、
-                // 以茶间纸面风格渲染结果（数据=必应引擎，UI=茶间自研；用户指定）。
-                BrowserWebView.CoreWebView2.AddWebResourceRequestedFilter(
-                    "https://search.local/*", CoreWebView2WebResourceContext.All);
-                BrowserWebView.CoreWebView2.WebResourceRequested += OnSidebarWebResourceRequested;
-                // 地址栏随导航同步（起始页回空态显示占位提示）
-                BrowserWebView.CoreWebView2.NavigationCompleted += (s, e) =>
-                {
-                    var src = BrowserWebView.Source?.ToString() ?? string.Empty;
-                    BrowserAddressBox.Text = src.Contains("/browser-home.html", StringComparison.Ordinal)
-                        ? string.Empty
-                        : src;
-                };
-                // v0.7.15：后台预热必应连接（DNS+TLS 入 HttpClient 连接池）——首搜不再付握手成本
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        using var warm = await SidebarHttp.GetAsync(
-                            "https://cn.bing.com/search?q=%E5%A2%A8%E5%A2%83&format=rss&count=1").ConfigureAwait(false);
-                        _log.Info("Host", $"螺内酯搜索预热完成：{(int)warm.StatusCode}");
-                    }
-                    catch (Exception wex)
-                    {
-                        _log.Warn("Host", "螺内酯搜索预热失败（不影响功能，首搜会自行建连）：" + wex.Message);
-                    }
-                });
-                _browserReady = true;
-                _log.Info("Host", "浏览器侧栏：第二 WebView2 初始化完成");
-            }
-            catch (Exception ex)
-            {
-                _log.Error("Host", "浏览器侧栏初始化失败", ex);
-                SetBrowserSidebarVisible(false);
-                return;
-            }
-        }
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            // 实测坑：EnsureCoreWebView2Async 完成后 Source 返回核心初始值 about:blank（非 null），
-            // 原 null+"/"+ 判断恒假导致默认页永不加载——显式把 about:blank 视作未导航。
-            var current = BrowserWebView.Source?.ToString();
-            if (string.IsNullOrEmpty(current) || current == "about:blank")
-            {
-                // v0.7.11：默认打开「茶间速查」起始页（Via 式：主页即搜索框 + 写作向速查源），
-                // 不再直进必应壁纸首页；地址框保持留空让占位提示可见（v0.7.10 语义不变）。
-                BrowserWebView.Source = new Uri("https://" + BridgeDispatcher.VirtualHostName + "/browser-home.html");
-            }
-            return;
-        }
-        try
-        {
-            var resolved = ResolveBrowserAddress(url);
-            BrowserWebView.Source = resolved;
-            BrowserAddressBox.Text = resolved.ToString();
-        }
-        catch (Exception ex)
-        {
-            _log.Error("Host", "浏览器侧栏导航失败", ex);
-        }
-    }
-
-    /// <summary>开关内嵌浏览器侧栏。</summary>
-    private void ToggleBrowserSidebar()
-    {
-        if (BrowserSidebar.Visibility == Visibility.Visible)
-        {
-            BrowserSidebar.Visibility = Visibility.Collapsed;
-            return;
-        }
-        _ = OpenBrowserSidebarAsync(null);
-    }
-
-    // =====================================================================================
-    // 螺内酯自研搜索结果页（v0.7.13）：search.local 请求 → 必应 RSS 数据源 → 茶间纸面风格渲染。
-    // 数据引擎 = 必应（cn.bing.com/search?format=rss），UI 完全自研（用户指定「必应引擎 + 自研框架」）。
-    // =====================================================================================
-
-    // v0.7.14：15s——冷启动首次请求（DNS/TLS 握手）曾超 8s 导致瞬时失败页
-    private static readonly System.Net.Http.HttpClient SidebarHttp = new()
-    {
-        Timeout = TimeSpan.FromSeconds(15),
-        DefaultRequestHeaders = { { "User-Agent", "ChaJian-Sidebar/0.7.15" } },
-    };
-
-    /// <summary>search.local/search?q=… → 必应 RSS → 茶间风格结果 HTML（同步等待，侧栏导航线程内完成）。</summary>
-    // v0.7.15 性能三件套：
-    //   ① Deferral 异步取数——WebResourceRequested 处理器不再同步阻塞 UI 线程（此前每次搜索冻结全窗口最长 15s，用户反馈「反应慢」主因）
-    //   ② 结果缓存（TTL 10min/上限 32 条）——重复查询即时返回
-    //   ③ 侧栏初始化时后台预热必应连接（DNS+TLS 入池），首搜不再付握手成本
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Html, DateTime At)> SearchCache = new();
-
-    private static async Task<string> GetSearchHtmlCachedAsync(string query, ILogWriter log)
-    {
-        var key = query.Trim().ToLowerInvariant();
-        if (key.Length == 0) key = " ";
-        if (SearchCache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(10))
-            return hit.Html;
-
-        var html = await FetchBingResultsHtmlAsync(query, log).ConfigureAwait(false);
-        if (SearchCache.Count >= 32)
-        {
-            foreach (var oldest in SearchCache.ToArray().OrderBy(kv => kv.Value.At).Take(8))
-                SearchCache.TryRemove(oldest.Key, out _);
-        }
-        SearchCache[key] = (html, DateTime.UtcNow);
-        return html;
-    }
-
-    private void OnSidebarWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
-    {
-        var uri = e.Request.Uri;
-        _log.Info("Host", $"螺内酯拦截：{uri}");
-        if (uri.StartsWith("https://search.local/search", StringComparison.Ordinal) != true) return;
-        string query = string.Empty;
-        try
-        {
-            var qs = new Uri(uri).Query;
-            var from = qs.IndexOf("q=", StringComparison.Ordinal);
-            if (from >= 0)
-            {
-                query = qs[(from + 2)..].Split('&')[0];
-                query = Uri.UnescapeDataString(query.Replace("+", " "));
-            }
-        }
-        catch { /* 空查询按失败页处理 */ }
-
-        // Deferral：立即放行事件、后台线程取数（UI 线程零阻塞）——回填必须在原 UI 线程完成
-        // （实测：WebResourceRequestedEventArgs 非 agile，跨线程直接 e.Response 赋值被静默忽略→请求悬空）
-        CoreWebView2Deferral deferral;
-        try
-        {
-            deferral = e.GetDeferral();
-            _log.Info("Host", "螺内酯拦截：deferral 已取得");
-        }
-        catch (Exception dex)
-        {
-            _log.Error("Host", "螺内酯拦截：GetDeferral 异常", dex);
-            deferral = null!;
-            return;
-        }
-        var uiDispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher;
-        _ = Task.Run(async () =>
-        {
-            string html;
-            try
-            {
-                html = await GetSearchHtmlCachedAsync(query, _log).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _log.Error("Host", "螺内酯搜索：必应数据拉取失败", ex);
-                html = BuildSearchShell(query, "<p class=\"err\">搜索失败：必应数据源暂时不可达，请稍后重试。</p>", "0");
-            }
-            var bytes = System.Text.Encoding.UTF8.GetBytes(html);
-            try
-            {
-                await uiDispatcher.InvokeAsync(() =>
-                {
-                    var stream = new MemoryStream(bytes);
-                    e.Response = BrowserWebView.CoreWebView2.Environment.CreateWebResourceResponse(
-                        stream, 200, "OK", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");
-                    deferral.Complete();
-                });
-            }
-            catch (Exception ex2)
-            {
-                _log.Error("Host", "螺内酯搜索：结果响应回填失败", ex2);
-                try { deferral.Complete(); } catch { /* 双完成防御 */ }
-            }
-        });
-    }
-
-    /// <summary>拉取必应 RSS 并渲染为茶间纸面风格结果页。</summary>
-    private static async Task<string> FetchBingResultsHtmlAsync(string query, ILogWriter log)
-    {
-        var url = "https://cn.bing.com/search?q=" + Uri.EscapeDataString(query) + "&format=rss&count=20";
-        // ConfigureAwait(false)：续体一律留在线程池（处理器走 Deferral 后台完成，绝不回 UI 线程）。
-        // v0.7.15：必应对连续请求偶发限流/抖动——自动重试一次（间隔 600ms）再判失败。
-        string xml;
-        try
-        {
-            using var resp = await SidebarHttp.GetAsync(url).ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-            xml = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-        }
-        catch (Exception firstTry) when (firstTry is not OperationCanceledException)
-        {
-            await Task.Delay(600).ConfigureAwait(false);
-            using var resp = await SidebarHttp.GetAsync(url).ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-            xml = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-        }
-
-        var doc = System.Xml.Linq.XDocument.Parse(xml);
-        var rows = new System.Text.StringBuilder();
-        var count = 0;
-        foreach (var item in doc.Descendants("item"))
-        {
-            var title = System.Net.WebUtility.HtmlDecode(item.Element("title")?.Value ?? string.Empty).Trim();
-            var link = System.Net.WebUtility.HtmlDecode(item.Element("link")?.Value ?? string.Empty).Trim();
-            var snippet = System.Net.WebUtility.HtmlDecode(item.Element("description")?.Value ?? string.Empty).Trim();
-            var pub = System.Net.WebUtility.HtmlDecode(item.Element("pubDate")?.Value ?? string.Empty).Trim();
-            if (title.Length == 0 || link.Length == 0) continue;
-            var host = string.Empty;
-            try { host = new Uri(link).Host; } catch { host = link; }
-            if (pub.Length > 16) pub = pub[..16];
-
-            rows.Append("<article class=\"card\">")
-                .Append("<a class=\"t\" href=\"").Append(System.Net.WebUtility.HtmlEncode(link)).Append("\">")
-                .Append(System.Net.WebUtility.HtmlEncode(title)).Append("</a>")
-                .Append("<div class=\"m\"><span class=\"h\">").Append(System.Net.WebUtility.HtmlEncode(host))
-                .Append("</span>").Append(pub.Length == 0 ? string.Empty : "<span class=\"d\">" + System.Net.WebUtility.HtmlEncode(pub) + "</span>").Append("</div>")
-                .Append("<p class=\"s\">").Append(System.Net.WebUtility.HtmlEncode(snippet)).Append("</p>")
-                .Append("</article>");
-            count++;
-        }
-
-        if (count == 0)
-            return BuildSearchShell(query, "<p class=\"err\">没有找到与「" + System.Net.WebUtility.HtmlEncode(query) + "」相关的结果，换个说法试试。</p>", "0");
-        return BuildSearchShell(query, rows.ToString(), count.ToString());
-    }
-
-    /// <summary>茶间纸面风格结果页外壳（与 AD-077 令牌一致）。</summary>
-    private static string BuildSearchShell(string query, string body, string count)
-    {
-        var q = System.Net.WebUtility.HtmlEncode(query);
-        return """
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>__Q__ · 茶间速查</title>
-<style>
-  :root { --bg:#F5F2EB; --bg-content:#FAF8F3; --panel:#EBE7DE; --ink:#393A36; --ink2:#81796E;
-          --border:#DCD5C9; --accent:#73877A; --nav:#3D5A47; --seal:#B77C60; }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  /* v0.7.14：字体栈对齐 React --font-ui（宋体栈分数缩放下发虚） */
-  body { background:var(--bg); color:var(--ink); font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
-         padding:20px 18px 26px; }
-  body::before { content:""; position:fixed; inset:0; pointer-events:none;
-                 background:repeating-linear-gradient(0deg,transparent 0 27px,rgba(57,58,54,0.02) 27px 28px); }
-  .head { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
-  .seal { width:24px; height:24px; border-radius:6px; background:var(--seal); color:#FAF8F3;
-          display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex:0 0 auto; }
-  .brand { font-size:17px; font-weight:700; letter-spacing:1px; }
-  .qline { color:var(--ink2); font-size:12px; margin:6px 2px 14px; letter-spacing:.5px; }
-  .qline b { color:var(--nav); }
-  .qline a { color:var(--accent); text-decoration:none; margin-left:8px; }
-  .card { background:var(--bg-content); border:1px solid var(--border); border-radius:10px;
-          padding:12px 14px; margin-bottom:10px; transition:border-color .12s ease; }
-  .card:hover { border-color:var(--accent); }
-  .card .t { color:var(--nav); font-size:14.5px; font-weight:700; text-decoration:none; line-height:1.45;
-             display:block; }
-  .card .t:hover { text-decoration:underline; }
-  .card .m { display:flex; gap:10px; margin:5px 0 4px; font-size:11px; color:var(--ink2); }
-  .card .m .h { color:var(--accent); }
-  .card .s { font-size:13px; line-height:1.62; color:var(--ink); opacity:.85; text-wrap: pretty; }
-  .err { background:var(--bg-content); border:1px dashed var(--border); border-radius:10px;
-         padding:22px; text-align:center; color:var(--ink2); font-size:13px; }
-</style>
-</head>
-<body>
-  <div class="head">
-    <span class="seal">茶</span>
-    <span class="brand">茶间速查</span>
-  </div>
-  <div class="qline">「<b>__Q__</b>」约 __COUNT__ 条结果 <a href="https://app.local/browser-home.html">← 回速查页</a></div>
-  __BODY__
-  <script>document.addEventListener('keydown',function(e){if(e.key==='Escape')location.href='https://app.local/browser-home.html';});</script>
-</body>
-</html>
-""".Replace("__Q__", q).Replace("__COUNT__", count).Replace("__BODY__", body);
-    }
-
-    /// <summary>侧栏地址解析：关键词 → 自研结果页（search.local，必应数据）；空输入回起始页。</summary>
-    private static Uri ResolveBrowserAddress(string input)
-    {
-        var t = input.Trim();
-        if (t.Length == 0) return new Uri("https://app.local/browser-home.html");
-        if (t.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            return new Uri(t);
-        if (Uri.TryCreate(t, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps))
-            return u;
-        return new Uri("https://search.local/search?q=" + Uri.EscapeDataString(t));
-    }
-
-    private void OnBrowserAddressKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter || !_browserReady) return;
-        if (sender is System.Windows.Controls.TextBox box)
-        {
-            BrowserWebView.Source = ResolveBrowserAddress(box.Text);
-        }
-        e.Handled = true;
-    }
-
-    private void OnBrowserBack(object sender, RoutedEventArgs e)
-    {
-        if (_browserReady && BrowserWebView.CoreWebView2.CanGoBack) BrowserWebView.CoreWebView2.GoBack();
-    }
-
-    private void OnBrowserForward(object sender, RoutedEventArgs e)
-    {
-        if (_browserReady && BrowserWebView.CoreWebView2.CanGoForward) BrowserWebView.CoreWebView2.GoForward();
-    }
-
-    private void OnBrowserRefresh(object sender, RoutedEventArgs e)
-    {
-        if (_browserReady) BrowserWebView.CoreWebView2.Reload();
-    }
-
-    private void OnBrowserClose(object sender, RoutedEventArgs e)
-        => SetBrowserSidebarVisible(false);
-
-    /// <summary>
-    /// 侧栏可见性统一入口（v0.7.8 airspace 修复）：两个 WebView2 均为 HWND，z 序实测主层在上，
-    /// 直接覆盖会导致侧栏（含 WPF 地址栏）整体不可见——打开时主 WebView2 右侧腾出 520 条带，
-    /// 物理消除矩形重叠；关闭时还原。
-    /// </summary>
-    private void SetBrowserSidebarVisible(bool open)
-    {
-        BrowserSidebar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        WebViewer.Margin = open ? new Thickness(0, 0, 520, 0) : new Thickness(0);
-        // v0.7.9：推送开关状态，React 据此收起批注面板/收窄章节树（常态小窗不再挤压错乱）
-        _bridgeHost.PushEvent("BrowserSidebarChanged", new { open });
-    }
-
     /// <summary>
     /// 集成式标题栏窗口控制（v1.0.1）：drag=DragMove（须在鼠标按住时同步调用）、
     /// minimize/maximize-toggle=WindowState、close=Close。事件在桥后台线程引发，
@@ -913,6 +524,7 @@ public partial class HostWindow : Window
         _dragStartCursorY = cy;
         _dragStartLeft = Left;
         _dragStartTop = Top;
+        _dragMoveLogged = false; // v1.0.17
         _windowDragActive = true;
     }
 
@@ -924,7 +536,11 @@ public partial class HostWindow : Window
         var nt = _dragStartTop + (cursorPhysY - _dragStartCursorY);
         Left = nl;
         Top = nt;
-        _log.Info("Host", $"drag-move：目标 Left={nl} Top={nt}（赋值后实测 GetWindowRect 另测）");
+        if (!_dragMoveLogged) // v1.0.17：拖拽移动日志降噪——每次拖拽只记首条（此前每 move 一条，活跃用户单日数万行）
+        {
+            _dragMoveLogged = true;
+            _log.Info("Host", $"drag-move：首个目标 Left={nl} Top={nt}");
+        }
     }
 
     /// <summary>边缘 8 物理像素带的命中码（0=不在带内）：父窗口钩子与 WebView2 子窗口转发共用同一判定。</summary>
@@ -949,6 +565,7 @@ public partial class HostWindow : Window
     }
 
     // ---- v1.0.13：前端热区驱动的窗口缩放（零环方案；坐标=DIP，与拖拽同管道） ----
+    private bool _dragMoveLogged; // v1.0.17：本次拖拽是否已记过移动日志
     private bool _resizeActive;
     private string _resizeEdge = "";
     private double _resizeStartX, _resizeStartY;
@@ -1125,106 +742,6 @@ public partial class HostWindow : Window
     private static extern bool GetWindowRect(IntPtr hWnd, out WinRect r);
 
 
-    /// <summary>桥接入口：开关侧栏（url 空）/导航到指定网址（React 工具栏「浏览器」按钮调用）。</summary>
-    private void OnBrowserRequested(string? url)
-        => Dispatcher.BeginInvoke(() =>
-        {
-            _log.Info("Host", $"浏览器侧栏请求：url={(string.IsNullOrWhiteSpace(url) ? "<toggle>" : url)}");
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                if (BrowserSidebar.Visibility == Visibility.Visible)
-                    SetBrowserSidebarVisible(false);
-                else
-                    _ = OpenBrowserSidebarAsync(null);
-                return;
-            }
-            _ = OpenBrowserSidebarAsync(url);
-        });
-
-    /// <summary>
-    /// 原生顶栏项目切换下拉（v0.6.4 整体性重构）：列出最近项目（当前项加粗），选择即切换——
-    /// 不再跳回工作台；切换后同步壳层项目名、重置写作台编辑态，并推事件让 React 层同步项目名/图片路径。
-    /// </summary>
-    private async void OnProjectSwitchClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var menu = new ContextMenu
-            {
-                PlacementTarget = ProjectSwitchButton,
-                Placement = PlacementMode.Bottom,
-                StaysOpen = false,
-            };
-            var recents = await _projectService.GetRecentAsync(CancellationToken.None);
-            if (recents.Count == 0)
-            {
-                menu.Items.Add(new MenuItem { Header = "暂无最近项目", IsEnabled = false });
-            }
-            foreach (var item in recents)
-            {
-                var entry = new MenuItem
-                {
-                    Header = item.Name,
-                    ToolTip = item.Exists ? item.DbPath : $"{item.DbPath}（文件缺失）",
-                    IsEnabled = item.Exists,
-                };
-                if (string.Equals(item.Name, _shellVm.CurrentProjectName, StringComparison.Ordinal))
-                {
-                    entry.FontWeight = FontWeights.SemiBold; // 当前项目视觉标识（与 React 下拉打勾同义）
-                }
-                var path = item.DbPath;
-                entry.Click += async (_, _) => await SwitchProjectFromNativeAsync(path);
-                menu.Items.Add(entry);
-            }
-            menu.Items.Add(new Separator());
-            var manage = new MenuItem { Header = "管理工作台（新建 / 删除项目）" };
-            manage.Click += (_, _) => NavigateFromHost("/workbench");
-            menu.Items.Add(manage);
-            menu.IsOpen = true;
-        }
-        catch (MojingException ex)
-        {
-            _shellVm.ShowToast(ex.UserMessage, ToastLevel.Error);
-        }
-        catch (Exception ex)
-        {
-            _shellVm.ShowToast("读取最近项目失败，请查看日志后重试。", ToastLevel.Error);
-            _log.Error("Host", "原生项目下拉读取失败", ex);
-        }
-    }
-
-    /// <summary>
-    /// 原生层切换项目：打开目标库 → 同步壳层项目名 → 写作台重置并重载新项目 → 推送 workspace.status 给 React。
-    /// 推送后 React 顶栏项目名、图片虚拟主机路径即时同步；无需回工作台或重启。
-    /// </summary>
-    private async Task SwitchProjectFromNativeAsync(string dbPath)
-    {
-        try
-        {
-            var info = await _projectService.OpenAsync(dbPath, CancellationToken.None);
-            _shellVm.CurrentProjectName = info.Name;
-            _writingDeskVm.SwitchProject(); // 卸载旧项目编辑态 + 按新项目装树（防跨库写错章）
-            _bridgeHost.PushEvent("workspace.status", new
-            {
-                projectName = info.Name,
-                projectDbPath = info.DbPath,
-                chapterTitle = (string?)null,
-                wordCount = 0,
-                progressPercent = 0,
-            });
-            _shellVm.ShowToast($"已切换到「{info.Name}」。");
-            _log.Info("Host", $"原生层切换项目：{info.Name}（{info.DbPath}）");
-        }
-        catch (MojingException ex)
-        {
-            _shellVm.ShowToast(ex.UserMessage, ToastLevel.Error);
-        }
-        catch (Exception ex)
-        {
-            _shellVm.ShowToast("切换项目失败，请查看日志后重试。", ToastLevel.Error);
-            _log.Error("Host", "原生层切换项目失败", ex);
-        }
-    }
 
     /// <summary>
     /// 全局搜索快捷键的输入预处理通道（v0.6.2 实机修正；v0.6.3 P2-2 组合可配置）：
@@ -1312,7 +829,6 @@ public partial class HostWindow : Window
     // 原生层不再参与路由切换；WPF 两层保持 WebView2 常显，彻底消除 airspace/弹层截断类问题。
     // （原生 WritingDeskView 仅保留为 legacy 旧壳 --legacy 的实现，混合宿主不再挂载其交互。）
     WebViewer.Visibility = Visibility.Visible;
-    WpfNativeLayer.Visibility = Visibility.Collapsed;
 
     _currentRoute = page;
     _log.Info("Host", $"路由切换：{page}（React WebView2 单层）");

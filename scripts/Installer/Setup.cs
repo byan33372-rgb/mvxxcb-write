@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.IO.Compression;
 
 /// <summary>
 /// 茶间 安装器（v0.7.0 · 当前用户安装，无需管理员）。
@@ -25,6 +26,72 @@ static class MojingSetup
 
     private static string SourceDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app");
 
+    // ---- v1.0.16.1：单文件安装程序支持（载荷 zip 附加在 EXE 尾部）----
+    // 追加格式：<安装.exe stub> + <payload.zip> + <16 字节尾标>
+    // 尾标 = ASCII "CJPAY001"(8) + payload 字节数 int64(8, 小端)。
+    private const string PayloadMagic = "CJPAY001";
+    private static string _payloadTempDir; // 解压临时目录（安装完成后清理）
+
+    /// <summary>
+    /// 若当前 EXE 尾部带内嵌载荷 → 解压到 %TEMP% 并把 SourceDir 指向解压结果；
+    /// 否则保持 app\ 子目录布局（兼容旧的分发形式）。任何异常都静默回退 app\ 布局。
+    /// </summary>
+    private static void PrepareSource()
+    {
+        try
+        {
+            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            using (var fs = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (fs.Length < 16) return;
+                fs.Seek(-16, SeekOrigin.End);
+                var trailer = new byte[16];
+                fs.Read(trailer, 0, 16);
+                var magic = System.Text.Encoding.ASCII.GetString(trailer, 0, 8);
+                if (magic != PayloadMagic) return;
+                long size = BitConverter.ToInt64(trailer, 8);
+                if (size <= 0 || size > fs.Length - 16) return;
+                long offset = fs.Length - 16 - size;
+
+                var tempDir = Path.Combine(Path.GetTempPath(),
+                    "ChaJianSetup_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(tempDir);
+                var zipPath = Path.Combine(tempDir, "payload.zip");
+                fs.Seek(offset, SeekOrigin.Begin);
+                using (var outFs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    var buf = new byte[81920];
+                    long remain = size;
+                    while (remain > 0)
+                    {
+                        int n = fs.Read(buf, 0, (int)Math.Min(buf.Length, remain));
+                        if (n <= 0) break;
+                        outFs.Write(buf, 0, n);
+                        remain -= n;
+                    }
+                }
+                var appDir = Path.Combine(tempDir, "app");
+                Directory.CreateDirectory(appDir);
+                ZipFile.ExtractToDirectory(zipPath, appDir);
+                File.Delete(zipPath);
+                SourceDir = appDir;
+                _payloadTempDir = tempDir;
+            }
+        }
+        catch
+        {
+            // 载荷读取/解压失败：回退 app\ 目录布局（由 Install 的存在性校验给出话术）
+        }
+    }
+
+    /// <summary>清理内嵌载荷的解压临时目录（安装完成后调用）。</summary>
+    private static void CleanupPayload()
+    {
+        if (_payloadTempDir == null) return;
+        try { Directory.Delete(_payloadTempDir, true); } catch { }
+        _payloadTempDir = null;
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -41,14 +108,17 @@ static class MojingSetup
 
             if (HasArg(args, "/uninstall"))
             {
-                Uninstall(target);
+                Uninstall(target, HasArg(args, "/silent"));
                 return;
             }
+
+            PrepareSource(); // v1.0.16.1：单文件载荷解压（无内嵌载荷时回退 app\ 布局）
 
             if (HasArg(args, "/silent"))
             {
                 var testMode = HasArg(args, "/test"); // /test：不建快捷方式、不写注册表（自动化验证用）
-                Install(target, false, false, createStartMenu: !testMode, register: !testMode);
+                var portableSilent = HasArg(args, "/portable"); // v1.0.17：便携模式（数据保存在安装目录 data\）
+                Install(target, false, false, createStartMenu: !testMode, register: !testMode, portable: portableSilent);
                 return;
             }
 
@@ -83,14 +153,24 @@ static class MojingSetup
     }
 
     /// <summary>执行安装：复制程序 → 确保 WebView2 → 快捷方式 → 卸载注册。</summary>
-    public static void Install(string target, bool desktopShortcut, bool launch, bool createStartMenu = true, bool register = true)
+    public static void Install(string target, bool desktopShortcut, bool launch, bool createStartMenu = true, bool register = true, bool portable = false)
     {
         if (!File.Exists(Path.Combine(SourceDir, AppExe)))
         {
-            throw new InvalidOperationException("安装包不完整：缺少 app\\" + AppExe + "，请重新解压后再安装。");
+            throw new InvalidOperationException(
+                "安装包不完整：未找到程序文件 app\\" + AppExe + "。\n\n" +
+                "如果你是在压缩包的预览窗口里直接运行的安装程序，请先关闭预览窗口：\n" +
+                "  ① 下载并直接运行「单文件安装程序」（推荐，无需解压）；或\n" +
+                "  ② 把压缩包「全部解压」到一个文件夹，再运行解压出来的 安装.exe。");
         }
 
+        CleanupDotnetExtractCache(); // v1.0.17：清掉旧版本单文件解压缓存（%TEMP%\.net\ChaJian*）
         CopyDirectory(SourceDir, target, true);
+        if (portable)
+        {
+            // v1.0.17 便携模式：exe 旁 data 目录 = 应用数据根（AppPaths 自动识别），程序与数据都随安装位置走
+            Directory.CreateDirectory(Path.Combine(target, "data"));
+        }
         EnsureWebView2();
 
         if (desktopShortcut)
@@ -111,6 +191,25 @@ static class MojingSetup
         {
             Process.Start(new ProcessStartInfo(Path.Combine(target, AppExe)) { WorkingDirectory = target, UseShellExecute = true });
         }
+
+        CleanupPayload(); // v1.0.16.1：内嵌载荷临时目录用完即清
+    }
+
+    /// <summary>v1.0.17：清理 .NET 单文件宿主的历史解压缓存（%TEMP%\.net\ChaJian*），每次安装/卸载时执行。</summary>
+    private static void CleanupDotnetExtractCache()
+    {
+        try
+        {
+            // v1.0.18：有茶间实例运行时跳过（其解压目录可能正在使用）
+            if (Process.GetProcessesByName("ChaJian").Length > 0) return;
+            var netRoot = Path.Combine(Path.GetTempPath(), ".net");
+            if (!Directory.Exists(netRoot)) return;
+            foreach (var d in Directory.GetDirectories(netRoot, "ChaJian*"))
+            {
+                try { Directory.Delete(d, true); } catch { }
+            }
+        }
+        catch { }
     }
 
     /// <summary>目录复制（覆盖安装）；跳过无法复制的文件并给出提示。</summary>
@@ -209,11 +308,11 @@ static class MojingSetup
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 key.SetValue("DisplayName", AppName);
-                key.SetValue("DisplayVersion", "1.0.16");
+                key.SetValue("DisplayVersion", "1.0.19");
                 key.SetValue("Publisher", "MoJing Studio");
                 key.SetValue("DisplayIcon", Path.Combine(targetDir, AppExe) + ",0");
                 key.SetValue("InstallLocation", targetDir);
-                key.SetValue("UninstallString", "\"" + uninstallExe + "\" /uninstall");
+                key.SetValue("UninstallString", "\"" + uninstallExe + "\" /uninstall /dir=\"" + targetDir + "\"");
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
@@ -224,27 +323,104 @@ static class MojingSetup
         }
     }
 
-    /// <summary>卸载：删除快捷方式与注册项，延迟删除安装目录（保留用户项目数据）。</summary>
-    private static void Uninstall(string targetDir)
+    /// <summary>
+    /// 卸载（v1.0.18 重写）：
+    /// ① 便携数据保护——安装目录存在 data（含项目/备份）时默认保留 data，只删程序文件；
+    /// ② 静默模式（/uninstall /silent）全程无弹窗，按「保留数据」安全路径执行；
+    /// ③ 删除队列 = 落盘 ps1 + powershell -File（Zero-Quoting 传输）：
+    ///     后台等本进程退出（Wait-Process）→ 删除程序文件 → 脚本自删除。
+    ///     v1.0.17 的 cmd 后台删除两处缺陷：timeout 在重定向下中止后续命令（队列不执行）；
+    ///     便携模式下 rmdir 会把 data（项目）一并删除（数据丢失级）。
+    /// </summary>
+    private static void Uninstall(string targetDir, bool silent)
     {
         if (!Directory.Exists(targetDir))
         {
-            MessageBox.Show("未找到安装目录：" + targetDir, AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!silent) MessageBox.Show("未找到安装目录：" + targetDir, AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (MessageBox.Show("确定卸载「" + AppName + "」？\n\n项目数据保存在：\n" +
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChaJian") +
-                "\n卸载不会删除项目数据。", AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+
+        var portableData = Path.Combine(targetDir, "data");
+        var hasPortableData = Directory.Exists(portableData) &&
+            (Directory.Exists(Path.Combine(portableData, "projects")) ||
+             Directory.Exists(Path.Combine(portableData, "backups")) ||
+             File.Exists(Path.Combine(portableData, "settings.json")) ||
+             File.Exists(Path.Combine(portableData, "recents.json")));
+
+        var defaultRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChaJian");
+        var dataNote = hasPortableData
+            ? "检测到便携数据目录：\n" + portableData + "\n（项目与备份）。卸载将保留该目录，只删除程序文件。"
+            : "项目数据保存在：\n" + defaultRoot + "\n卸载不会删除项目数据。";
+
+        if (!silent)
         {
-            return;
+            if (MessageBox.Show("确定卸载「" + AppName + "」？\n\n" + dataNote,
+                    AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
         }
+
+        CleanupDotnetExtractCache();
+        if (!silent && !hasPortableData && Directory.Exists(defaultRoot) &&
+            MessageBox.Show("是否同时清理缓存文件？\n\n将删除：日志（logs）、临时文件（tmp）、浏览器缓存（webview2）。\n" +
+                "项目数据（projects）与备份（backups）不受影响。",
+                AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            foreach (var sub in new[] { "logs", "tmp", "webview2" })
+            {
+                try
+                {
+                    var dir = Path.Combine(defaultRoot, sub);
+                    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                }
+                catch { }
+            }
+        }
+        else if (silent && !hasPortableData && Directory.Exists(defaultRoot))
+        {
+            foreach (var sub in new[] { "logs", "tmp", "webview2" })
+            {
+                try
+                {
+                    var dir = Path.Combine(defaultRoot, sub);
+                    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                }
+                catch { }
+            }
+        }
+
         TryDelete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk"));
         TryDelete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", AppName + ".lnk"));
         try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
-        // 自身可能正在安装目录中运行：用 cmd 延迟删除
-        var cmd = "timeout /t 2 /nobreak >nul & rmdir /s /q \"" + targetDir + "\"";
-        Process.Start(new ProcessStartInfo("cmd.exe", "/c " + cmd) { CreateNoWindow = true, UseShellExecute = false });
-        MessageBox.Show("已卸载。项目数据已保留。", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        var t = targetDir;
+        var p = Process.GetCurrentProcess().Id;
+        var script = "$t='" + t.Replace("'", "''") + "';$p=" + p + ";$pr=Get-Process -Id $p -ErrorAction SilentlyContinue;if($pr -and $pr.ProcessName -eq '卸载'){Wait-Process -Id $p};$kb=0;do{$kb++;Get-ChildItem -LiteralPath $t -Force -ErrorAction SilentlyContinue"
+            + (hasPortableData ? " | Where-Object {$_.Name -ne 'data'}" : "")
+            + " | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue;if(-not (Test-Path (Join-Path $t '卸载.exe'))){break};Start-Sleep -Milliseconds 400}while($kb -lt 15);Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue;Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue";
+        var ps1 = Path.Combine(Path.GetTempPath(), "chajian-uninstall-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".ps1");
+        File.WriteAllText(ps1, script, new System.Text.UTF8Encoding(true));
+        var diag = Path.Combine(Path.GetTempPath(), "chajian-psdiag-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".txt");
+        var psi = new ProcessStartInfo("powershell.exe",
+            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + ps1 + "\"")
+        { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var child = Process.Start(psi);
+        if (child != null)
+        {
+            child.OutputDataReceived += (s, e) => { if (e.Data != null) { try { File.AppendAllText(diag, "OUT:" + e.Data + System.Environment.NewLine); } catch { } } };
+            child.ErrorDataReceived += (s, e) => { if (e.Data != null) { try { File.AppendAllText(diag, "ERR:" + e.Data + System.Environment.NewLine); } catch { } } };
+            child.BeginOutputReadLine();
+            child.BeginErrorReadLine();
+        }
+
+        if (!silent)
+        {
+            MessageBox.Show(hasPortableData
+                    ? "已卸载程序文件。\n\n你的项目数据仍保存在：\n" + portableData
+                    : "已卸载。项目数据已保留：\n" + defaultRoot,
+                AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     private static void TryDelete(string path)
@@ -259,6 +435,7 @@ static class MojingSetup
         private readonly TextBox _pathBox;
         private readonly CheckBox _desktop;
         private readonly CheckBox _launch;
+        private readonly CheckBox _portable;
         private readonly Button _install;
 
         public InstallForm(string target)
@@ -269,7 +446,7 @@ static class MojingSetup
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(520, 260);
+            ClientSize = new Size(520, 292);
             BackColor = Color.FromArgb(250, 248, 243);
             Font = new Font("Microsoft YaHei UI", 9F);
 
@@ -350,12 +527,20 @@ static class MojingSetup
                 AutoSize = true,
                 Location = new Point(210, 176),
             };
+            // v1.0.17：便携模式——数据跟程序走，不写 C 盘数据目录（AppPaths 自动识别 exe 旁 data 目录）
+            _portable = new CheckBox
+            {
+                Text = "便携模式：数据保存在安装目录的 data 文件夹（不写入 C 盘数据目录）",
+                Checked = false,
+                AutoSize = true,
+                Location = new Point(26, 200),
+            };
             _install = new Button
             {
                 Text = "开始安装",
                 Width = 120,
                 Height = 34,
-                Location = new Point(360, 208),
+                Location = new Point(360, 238),
                 BackColor = Color.FromArgb(61, 90, 71),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -363,7 +548,7 @@ static class MojingSetup
             _install.FlatAppearance.BorderSize = 0;
             _install.Click += (s, e) => DoInstall();
 
-            Controls.AddRange(new Control[] { title, desc, pathLabel, pathBox, browse, dataNote, _desktop, _launch, _install });
+            Controls.AddRange(new Control[] { title, desc, pathLabel, pathBox, browse, dataNote, _desktop, _launch, _portable, _install });
         }
 
         private void DoInstall()
@@ -415,7 +600,7 @@ static class MojingSetup
             try
             {
                 Directory.CreateDirectory(target);
-                Install(target, _desktop.Checked, _launch.Checked);
+                Install(target, _desktop.Checked, _launch.Checked, portable: _portable.Checked);
                 Cursor = Cursors.Default;
                 MessageBox.Show("安装完成！\n\n程序位置：" + target +
                     (_desktop.Checked ? "\n桌面快捷方式已创建。" : ""), AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);

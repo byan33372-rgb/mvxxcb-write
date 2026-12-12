@@ -528,9 +528,6 @@ export interface BridgeMethodTable {
   'App.WindowMinimize': { params: Record<string, never>; result: null }
   'App.WindowMaximizeToggle': { params: Record<string, never>; result: null }
   'App.WindowClose': { params: Record<string, never>; result: null }
-  'App.BrowserToggle': { params: Record<string, never>; result: null }
-  /** 浏览器侧栏导航（空网址 = 打开必应首页） */
-  'App.BrowserNavigate': { params: { url: string }; result: null }
 
   /* ---- 文件保存域（v0.7.0）：草稿另存到自选磁盘位置 ---- */
   'App.PickSaveFile': {

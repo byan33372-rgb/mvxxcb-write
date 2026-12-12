@@ -103,14 +103,8 @@ public static class ThemeManager
         if (old is HostWindow host)
         {
             host.RefreshNativeTheme(theme); // 混合宿主：仅重建原生层，避免 WebView2 重载与路由丢失
-            return;
         }
-        // 旧壳 MainWindow：整窗重建（MainWindow 在 DI 中为单例，重复 Resolve 会拿到已关闭实例）
-        // 壳层 VM 为 DI 单例，导航/Toast/当前章等状态跨窗口重建保留
-        var fresh = new MainWindow(App.Services.GetRequiredService<MainWindowViewModel>());
-        app.MainWindow = fresh;
-        fresh.Show();
-        old.Close();
+        // v1.0.19：旧壳 MainWindow 已移除，其余窗口类型无需主题热切换处理
     }
 
     /// <summary>判定给定主题键与当前主题是否一致（判断是否需要重建窗口）。</summary>

@@ -79,13 +79,7 @@
 
 /* v0.7.9：内嵌浏览器侧栏打开时（原生推送 BrowserSidebarChanged）——
    收起右侧批注/素材/人物面板并收窄章节树，给中央编辑器让位，常态小窗不再挤压错乱 */
-.workspaceWithBrowser .sidePane {
-  display: none;
-}
 
-.workspaceWithBrowser .treePane {
-  width: 208px;
-}
 
 /* 左：章节树 */
 .treePane {

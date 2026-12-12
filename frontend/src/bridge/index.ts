@@ -36,7 +36,6 @@ export type {
   CardStatusChangedPayload,
   ForeshadowChangedPayload,
   AppNavigatePayload,
-  BrowserSidebarChangedPayload,
   WorkspaceStatusPayload,
 } from './events'
 export type {

@@ -86,8 +86,15 @@ public sealed class BridgeHost
         ContentRoot = ResolveFrontendDist() ?? EnsurePlaceholderPage(webview2Root);
 
         // ---- 环境创建：显式指定用户数据目录（多进程隔离，卸载不留 AppData 垃圾） ----
+        // v1.0.17：浏览器磁盘缓存上限 50MB（数据根内 webview2 目录此前的无界增长点）
+        var envOptions = new CoreWebView2EnvironmentOptions
+        {
+            AdditionalBrowserArguments = "--disk-cache-size=52428800",
+        };
         var environment = await CoreWebView2Environment.CreateAsync(
-            userDataFolder: userDataFolder).ConfigureAwait(true);
+            browserExecutableFolder: null,
+            userDataFolder: userDataFolder,
+            options: envOptions).ConfigureAwait(true);
         await webView.EnsureCoreWebView2Async(environment).ConfigureAwait(true);
         var core = webView.CoreWebView2;
         _core = core; // 事件推送通道发送端就绪（PushEvent/PushNavigation 自此可用）

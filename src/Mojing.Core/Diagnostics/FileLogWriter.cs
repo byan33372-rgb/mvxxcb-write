@@ -11,6 +11,7 @@ public sealed class FileLogWriter : ILogWriter
     private readonly string _logDirectory;   // 日志目录（数据根/logs），由组装根注入
     private readonly object _lock = new();   // 多线程写同一文件的串行保护
     private readonly bool _debugEnabled;     // Debug 级开关（生产默认关）
+    private bool _cleanedOnce;               // v1.0.17：启动后首次写入做一次日志治理
 
     /// <param name="logDirectory">日志目录；不存在时首次写入自动创建。</param>
     /// <param name="debugEnabled">是否输出 Debug 级（默认 false）。</param>
@@ -70,11 +71,46 @@ public sealed class FileLogWriter : ILogWriter
 
             lock (_lock) File.AppendAllText(Path.Combine(_logDirectory, fileName), sb.ToString(), Encoding.UTF8);
 
-            if (now.Hour == 0 && now.Minute < 5) CleanupOldLogs();   // 跨天窗口内顺带清理（轻量、无需独立计时器）
+            if (!_cleanedOnce)
+            {
+                _cleanedOnce = true;
+                CleanupOldLogs();
+                EnforceSizeCap(); // v1.0.17：启动首写即做保留期 + 总量双治理
+            }
+            else if (now.Hour == 0 && now.Minute < 5)
+            {
+                CleanupOldLogs();
+                EnforceSizeCap();
+            }
         }
         catch
         {
             // 日志写入失败必须静默：任何情况下不允许日志系统把业务拖垮（Architecture/06 §3 精神）。
+        }
+    }
+
+    /// <summary>
+    /// v1.0.17：日志总量硬上限（默认 20MB）——超过则按日期删最旧文件直到达标。
+    /// 与 7 天保留策略并行：活跃用户单日量大时靠此兜底，避免数据根无限膨胀。
+    /// </summary>
+    private void EnforceSizeCap(long maxTotalBytes = 20L * 1024 * 1024)
+    {
+        try
+        {
+            var files = Directory.GetFiles(_logDirectory, "app-*.log")
+                .Select(f => new FileInfo(f))
+                .OrderBy(f => f.Name, StringComparer.Ordinal) // 文件名含日期，序即时间序
+                .ToList();
+            long total = files.Sum(f => f.Length);
+            foreach (var f in files)
+            {
+                if (total <= maxTotalBytes) break;
+                try { total -= f.Length; f.Delete(); } catch { }
+            }
+        }
+        catch
+        {
+            // 清理失败静默：下次跨天/启动窗口再试
         }
     }
 

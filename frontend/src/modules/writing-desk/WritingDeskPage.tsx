@@ -24,7 +24,6 @@ import {
   Download,
   FileText,
   Folder,
-  Globe,
   History,
   Keyboard,
   Maximize2,
@@ -41,7 +40,6 @@ import {
 } from 'lucide-react'
 import { bridge } from '@/bridge'
 import type {
-  BrowserSidebarChangedPayload,
   AnnotationDto,
   ChapterDocumentDto,
   ChapterDto,
@@ -51,7 +49,7 @@ import type {
   VersionDiffDto,
   VersionDto,
 } from '@/bridge'
-import { BRIDGE_EVENTS, PREFERENCE_KEYS } from '@/bridge'
+import { PREFERENCE_KEYS } from '@/bridge'
 import { useAppStore } from '@/store/appStore'
 import styles from './WritingDeskPage.module.css'
 
@@ -116,16 +114,6 @@ export function WritingDeskPage() {
   const setSearchJump = useAppStore((s) => s.setSearchJump)
 
   /* ---------- 编辑器外观偏好 ---------- */
-  // v0.7.9：内嵌浏览器侧栏开合状态——打开时收起批注面板/收窄章节树，写作区常态小窗不错乱
-  const [browserSidebarOpen, setBrowserSidebarOpen] = useState(false)
-  useEffect(
-    () =>
-      bridge.subscribe<BrowserSidebarChangedPayload>(
-        BRIDGE_EVENTS.browserSidebarChanged,
-        (payload) => setBrowserSidebarOpen(payload?.open === true),
-      ),
-    [],
-  )
   const [fontFamily, setFontFamily] = useState(
     '"Source Han Serif SC", "Noto Serif SC", "思源宋体", "SimSun", serif',
   )
@@ -1258,16 +1246,6 @@ export function WritingDeskPage() {
               <button
                 type="button"
                 className={styles.toolBtn}
-                title="打开浏览器侧栏（可查资料，不打断写作）"
-                onClick={() => {
-                  void bridge.call('App.BrowserToggle').catch(() => undefined)
-                }}
-              >
-                <Globe size={14} aria-hidden /> 浏览器
-              </button>
-              <button
-                type="button"
-                className={styles.toolBtn}
                 onClick={askLayout}
                 title="一键排版（Ctrl+Alt+K）：去除每段首尾空格、合并连续空行"
               >
@@ -1298,7 +1276,7 @@ export function WritingDeskPage() {
           </header>
 
           <div
-            className={`${styles.workspace} ${browserSidebarOpen ? styles.workspaceWithBrowser : ''}`}
+            className={styles.workspace}
           >
             {/* 左：章节目录 */}
             <aside className={styles.treePane}>

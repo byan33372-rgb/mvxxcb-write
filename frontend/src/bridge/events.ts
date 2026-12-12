@@ -76,11 +76,6 @@ export interface ForeshadowChangedPayload {
 }
 
 /** 宿主路由确认事件载荷（app.navigate：App.Navigate 请求后宿主回推最终路由） */
-/** 内嵌浏览器侧栏开关推送（v0.7.9）：React 收起批注面板/收窄章节树防常态挤压 */
-export interface BrowserSidebarChangedPayload {
-  /** true=侧栏打开（写作区让位收起右面板） */
-  open?: boolean
-}
 
 export interface AppNavigatePayload {
   page: string
@@ -117,8 +112,6 @@ export const BRIDGE_EVENTS = {
   foreshadowChanged: 'ForeshadowChanged',
   /** 宿主路由确认（C# "app.navigate"） */
   appNavigate: 'app.navigate',
-  /** 内嵌浏览器侧栏开关（v0.7.9，C# "BrowserSidebarChanged"） */
-  browserSidebarChanged: 'BrowserSidebarChanged',
   /** 自动保存状态（预留：C# 尚未推送，订阅先行） */
   autosaveStatus: 'autosave.status',
   /** 工作区状态快照（预留：C# 尚未推送，订阅先行） */

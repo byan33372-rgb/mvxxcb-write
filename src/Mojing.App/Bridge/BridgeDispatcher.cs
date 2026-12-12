@@ -79,11 +79,6 @@ public sealed class BridgeDispatcher
     /// </summary>
     public event Action<string, string>? GlobalSettingChanged;
 
-    /// <summary>
-    /// 内嵌浏览器侧栏请求事件（v0.7.8）：App.BrowserToggle（url=null 开关）/ App.BrowserNavigate（url）。
-    /// 订阅方 HostWindow 经 Dispatcher.BeginInvoke 打开侧栏并导航。
-    /// </summary>
-    public event Action<string?>? BrowserRequested;
 
     /// <summary>
     /// 集成式标题栏窗口控制事件（v1.0.1）：参数为 drag / minimize / maximize-toggle / close。
@@ -594,16 +589,6 @@ public sealed class BridgeDispatcher
                 return (object?)null;
             }),
 
-            "App.BrowserToggle" => P(async (EmptyParams _, CancellationToken ct) =>
-            {
-                BrowserRequested?.Invoke(null);
-                return (object?)null;
-            }),
-            "App.BrowserNavigate" => P(async (BrowserNavigateParams p, CancellationToken ct) =>
-            {
-                BrowserRequested?.Invoke(p.Url);
-                return (object?)null;
-            }),
 
             // ---- 写作统计域 ----
             "WritingStats.GetGoal" => P(async (EmptyParams _, CancellationToken ct) => await _api.WritingStatsGetGoalAsync(ct)),
@@ -967,8 +952,6 @@ public sealed class BridgeDispatcher
     /// <summary>键值参数（Preference.Set）：{key, value}</summary>
     private sealed record KeyValueParams(string Key, string Value);
 
-    /// <summary>浏览器侧栏导航参数（App.BrowserNavigate）：{url}（空/缺省=开关侧栏）。</summary>
-    private sealed record BrowserNavigateParams(string Url);
 
     /// <summary>章节 id 参数（Load/ListVersions/GetAnnotations）：{chapterId}</summary>
     private sealed record ChapterIdParams(int ChapterId);
