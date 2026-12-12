@@ -435,24 +435,6 @@ public partial class HostWindow : Window
     }
 
     /// <summary>
-    /// 原生层统一导航入口（侧栏/顶栏右侧按钮，Tag=目标路由）：切 React 层并反向通知路由。
-    /// 写作台页自身不参与（已在当前层）；其余入口与 React 侧栏一一对应，保证两套外壳行为一致。
-    /// </summary>
-    private void OnNativeNavClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string route } && route.Length > 0)
-        {
-            NavigateFromHost(route);
-        }
-    }
-
-    /// <summary>原生顶栏全局搜索入口（与 React 顶栏搜索框同位置）：切到全局搜索页。</summary>
-    private void OnNativeSearchClick(object sender, RoutedEventArgs e)
-        => NavigateFromHost("/global-search");
-
-    // ==================== 内嵌浏览器侧栏（v0.7.8，学习自 ZCode 侧栏浏览器） ====================
-
-    /// <summary>
     /// 集成式标题栏窗口控制（v1.0.1）：drag=DragMove（须在鼠标按住时同步调用）、
     /// minimize/maximize-toggle=WindowState、close=Close。事件在桥后台线程引发，
     /// 一律 BeginInvoke 回 UI 线程执行。

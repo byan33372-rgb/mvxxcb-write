@@ -29,47 +29,6 @@
       项目切换在写作台内直接完成（不必跳工作台）。
     -->
     <Window.Resources>
-        <!-- 原生侧栏导航按钮：墨绿底浅字；悬停提亮；选中 = 选中底色（与 React 侧栏同色令牌） -->
-        <Style x:Key="NativeNavButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="Margin" Value="0,1"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="12,0"/>
-            <Setter Property="Foreground" Value="{StaticResource ChromeTextBrush}"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="{StaticResource FontSizeBase}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}">
-                            <Grid>
-                                <Border x:Name="Hover" Background="{StaticResource NavHoverBgBrush}"
-                                        CornerRadius="{StaticResource RadiusControl}" Opacity="0" IsHitTestVisible="False"/>
-                                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="0.6"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <!-- 当前页（写作台）：导航选中底 -->
-        <Style x:Key="NativeNavActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource NativeNavButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource NavSelectedBgBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
         <!-- 原生顶栏搜索框：与 React 搜索框同构（左对齐图标+占位文本，悬停描边加深） -->
         <Style x:Key="NativeSearchButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="34"/>
