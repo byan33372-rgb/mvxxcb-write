@@ -114,7 +114,6 @@ public partial class MainWindowViewModel : ObservableObject
 
     private readonly WorkbenchViewModel _workbench;             // 工作台单例页：导航切回不重建，保留列表加载状态
     private readonly WritingDeskViewModel _writingDesk;         // 写作台单例页：编辑器/树/自动保存状态跨导航保留
-    private readonly VersionHistoryViewModel _versionHistory;   // 版本历史子页（从写作台工具条进入）
     private readonly MaterialsViewModel _materials;             // 素材中心单例页（M3 素材参考一级导航真实页）
     private readonly WorldviewViewModel _worldview;             // 设定库单例页（M4 设定库一级导航真实页，Agent06）
     private readonly SettingsViewModel _settings;               // 软件设置单例页（顶栏独立承载区，UX/01 §3）
@@ -155,9 +154,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <param name="log">应用日志器（导航等关键动作留痕）。</param>
     public MainWindowViewModel(
         WorkbenchViewModel workbench,
-        WritingDeskViewModel writingDesk,
-        VersionHistoryViewModel versionHistory,
-        MaterialsViewModel materials,
+        WritingDeskViewModel writingDesk,        MaterialsViewModel materials,
         WorldviewViewModel worldview,
         SettingsViewModel settings,
         DataManagementViewModel dataManagement,
@@ -171,7 +168,6 @@ public partial class MainWindowViewModel : ObservableObject
     {
         _workbench = workbench;
         _writingDesk = writingDesk;
-        _versionHistory = versionHistory;
         _materials = materials;
         _worldview = worldview;
         _settings = settings;
@@ -186,8 +182,6 @@ public partial class MainWindowViewModel : ObservableObject
 
         // 组装关联：写作台/版本历史挂接壳层（状态栏/Toast/导航依赖）；恢复前置钩子由写作台回填
         _writingDesk.SetShell(this);
-        _versionHistory.SetShell(this);
-        _writingDesk.ConfigureVersionHistory(_versionHistory);
         _globalSearch.SetShell(this); // 全局搜索页回填壳层（跳转路由/项目上下文跟随，Modules/11 §4）
 
         // v2 状态栏：章节标题/光标行列由写作台 VM 持有（Modules/ 不动），壳层经 PropertyChanged 转发到状态栏
@@ -553,23 +547,6 @@ public partial class MainWindowViewModel : ObservableObject
         RightPanelText = $"{nav.Title} · 辅助面板\n\n上下文辅助内容随页面变化；该模块交付后在此展示（如批注详情、词条速览卡）。";
         RebuildBreadcrumb(nav.Title);
         _log.Info("Shell", $"切换到功能页：{nav.Title}");
-    }
-
-    /// <summary>
-    /// 进入版本历史子页（写作台工具条入口）：需先在写作台选择章节；
-    /// 页面切换不经 SelectedNav（导航条保持"写作台"高亮），面包屑补一级"版本历史"。
-    /// </summary>
-    public void ShowVersionHistory()
-    {
-        if (_writingDesk.CurrentChapterId <= 0)
-        {
-            ShowToast("请先在写作台选择章节，再查看版本历史。", ToastLevel.Warning);
-            return;
-        }
-        CurrentPage = _versionHistory;
-        _ = _versionHistory.LoadForChapterAsync(_writingDesk.CurrentChapterId, _writingDesk.CurrentChapterTitle);
-        RebuildBreadcrumb("写作台", subLevelName: "版本历史");
-        _log.Info("Shell", $"进入版本历史：章节 #{_writingDesk.CurrentChapterId}");
     }
 
     /// <summary>回到写作台（版本历史页"返回"按钮/面包屑"写作台"级共用）：经 SelectedNav 走标准导航装配。</summary>

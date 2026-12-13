@@ -196,12 +196,10 @@ public partial class App : Application
         // 视图模型与主窗口：需要壳层引用的 VM 在壳层构造时回填，避免 DI 循环
         services.AddSingleton<WorkbenchViewModel>();
         services.AddSingleton<WritingDeskViewModel>();
-        services.AddSingleton<VersionHistoryViewModel>();
         services.AddSingleton<MaterialsViewModel>();
         services.AddSingleton<WorldviewViewModel>();
         services.AddSingleton<RelationshipGraphViewModel>();
         services.AddSingleton<ConsistencyPanelViewModel>();
-        services.AddSingleton<EntryQuickPanelViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<DataManagementViewModel>();
         services.AddSingleton<TimelineViewModel>();
@@ -213,9 +211,7 @@ public partial class App : Application
             var workbench = sp.GetRequiredService<WorkbenchViewModel>();
             var shell = new MainWindowViewModel(
                 workbench,
-                sp.GetRequiredService<WritingDeskViewModel>(),
-                sp.GetRequiredService<VersionHistoryViewModel>(),
-                sp.GetRequiredService<MaterialsViewModel>(),
+                sp.GetRequiredService<WritingDeskViewModel>(),                sp.GetRequiredService<MaterialsViewModel>(),
                 sp.GetRequiredService<WorldviewViewModel>(),
                 sp.GetRequiredService<SettingsViewModel>(),
                 sp.GetRequiredService<DataManagementViewModel>(),
@@ -228,10 +224,6 @@ public partial class App : Application
                 sp.GetRequiredService<ILogWriter>());
             workbench.SetShell(shell); // 组装根一次性建立壳↔各功能页关联
             shell.AttachPageShells();  // 素材中心/设定库/数据管理/时间线/剧情板/统计页回填壳层引用（Toast/项目上下文依赖）
-            // 写作台右面板"人物"页签（Agent06 M4，Modules/04 §8.2）：速查面板回填 + 壳层引用（Toast/跳设定库依赖）
-            var quickPanel = sp.GetRequiredService<EntryQuickPanelViewModel>();
-            quickPanel.SetShell(shell);
-            sp.GetRequiredService<WritingDeskViewModel>().AttachEntryPanel(quickPanel);
             return shell;
         });
 

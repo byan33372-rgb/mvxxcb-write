@@ -276,7 +276,10 @@ public sealed class BridgeHost
             }
             catch (Exception ex)
             {
-                _log.Error("Bridge", "窗口控制快路径异常", ex);
+                // v1.0.19：关闭阶段 WebView2 已 dispose 时回包必然失败（既有竞态，非故障）——降级为 Info，不刷 ERROR
+                var closing = ex is InvalidOperationException iex && iex.Message.Contains("disposed");
+                if (closing) _log.Info("Bridge", "窗口控制快路径在关闭阶段丢弃（WebView2 已 dispose，正常竞态）");
+                else _log.Error("Bridge", "窗口控制快路径异常", ex);
             }
             return;
         }

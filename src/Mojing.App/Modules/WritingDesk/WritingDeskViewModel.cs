@@ -310,7 +310,6 @@ public partial class WritingDeskViewModel : ObservableObject,
     private readonly IDialogService _dialogs;               // 对话框编排收敛口
     private readonly ILogWriter _log;                       // 应用日志
     private MainWindowViewModel? _shell;                    // 壳层引用（组装根回填）
-    private VersionHistoryViewModel? _historyVm;            // 版本历史内嵌覆盖层 VM（ConfigureVersionHistory 回填，批次 6）
 
     private readonly AutoSaveScheduler _autoSave;           // 保存 5s 无输入防抖（AD-008；可注入假时钟）
     private readonly DispatcherTimer _wordCountTimer;       // 字数 300ms 防抖计时器（UI 线程）
@@ -404,24 +403,9 @@ public partial class WritingDeskViewModel : ObservableObject,
         _shell.PropertyChanged += OnShellPropertyChanged; // 项目打开/关闭 → 刷新页面状态
     }
 
-    /// <summary>回填版本历史 VM（批次 6：持有引用供内嵌覆盖层绑定；恢复前钩子 = 脏章先落盘再恢复）。</summary>
-    public void ConfigureVersionHistory(VersionHistoryViewModel history)
-    {
-        _historyVm = history;
-        history.FlushBeforeRestore = FlushForExternalWriteAsync;
-        history.BackRequested = () =>
-        {
-            IsVersionHistoryOpen = false; // 覆盖层"返回写作台"关闭本层
-            return true;                  // 已处理：NavigateBack 不再走壳层切页（防重复装载卷章树）
-        };
-    }
-
     /// <summary>版本历史内嵌覆盖层是否打开（批次 6：混合宿主下不再经壳层页面切换）。</summary>
     [ObservableProperty]
     private bool _isVersionHistoryOpen;
-
-    /// <summary>版本历史子页 VM（组装根回填；内嵌 ContentControl 的 Content 源）。</summary>
-    public VersionHistoryViewModel? HistoryVm => _historyVm;
 
     /// <summary>
     /// 跨页跳章入口（Agent06 M4，设定库出场记录"跳转"调用）：按章主键在树主副本定位节点并触发标准切章保护链。
@@ -3066,28 +3050,6 @@ public partial class WritingDeskViewModel : ObservableObject,
     // ============ 导航入口 ============
 
     /// <summary>
-    /// 打开版本历史（写作台工具条）：批次 6 改为【写作台内嵌覆盖层】承载——
-    /// 混合宿主下旧壳（MainWindow）不可见，壳层页面切换会"打开成功但看不见"（v0.6.1 实机缺陷）；
-    /// --legacy 旧壳路径仍保留在 VersionHistoryViewModel.NavigateBack 的壳层导航回调里。
-    /// </summary>
-    [RelayCommand]
-    public void ShowVersionHistory()
-    {
-        if (!HasCurrentChapter || CurrentChapterId <= 0)
-        {
-            _shell?.ShowToast("请先在写作台选择章节，再查看版本历史。", ToastLevel.Warning);
-            return;
-        }
-        if (_historyVm is null)
-        {
-            return; // 组装根未回填（理论不可达；防御）
-        }
-        IsVersionHistoryOpen = true;
-        _ = _historyVm.LoadForChapterAsync(CurrentChapterId, CurrentChapterTitle);
-        _log.Info("WritingDesk", $"进入版本历史（写作台内嵌）：章节 #{CurrentChapterId}");
-    }
-
-    /// <summary>
     /// 未打开项目/空态时的"去工作台"引导（页面初始态，AD-044）。
     /// v0.6.4 反馈修正：混合宿主下壳层页面切换不可见（HostWindow 不消费 SelectedNav），
     /// 由 HostWindow 回填 <see cref="GoWorkbenchRequested"/> 走路由级切层；--legacy 旧壳回退壳层导航。
@@ -3126,17 +3088,6 @@ public partial class WritingDeskViewModel : ObservableObject,
     /// <summary>右辅助面板页签索引（0=批注 1=素材 2=人物；A03 拆分页签，素材抽屉为第 3 辅助面板的 v1 承载）。</summary>
     [ObservableProperty]
     private int _rightPanelTab;
-
-    /// <summary>设定库速查面板（右面板"人物"页签内容；组装根回填，Agent06 M4 Modules/04 §8.2 入口 B）。</summary>
-    public EntryQuickPanelViewModel? EntryPanel { get; private set; }
-
-    /// <summary>组装根回填速查面板并注入本页上下文（当前章 id/标题监听）。</summary>
-    public void AttachEntryPanel(EntryQuickPanelViewModel panel)
-    {
-        EntryPanel = panel;
-        panel.AttachOwner(this);
-        OnPropertyChanged(nameof(EntryPanel));
-    }
 
     /// <summary>切换右辅助面板页签（0=批注 1=素材 2=人物；XAML 页签条按钮入口）。</summary>
     [RelayCommand]

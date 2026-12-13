@@ -308,7 +308,7 @@ static class MojingSetup
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 key.SetValue("DisplayName", AppName);
-                key.SetValue("DisplayVersion", "1.0.19");
+                key.SetValue("DisplayVersion", "1.0.20");
                 key.SetValue("Publisher", "MoJing Studio");
                 key.SetValue("DisplayIcon", Path.Combine(targetDir, AppExe) + ",0");
                 key.SetValue("InstallLocation", targetDir);
